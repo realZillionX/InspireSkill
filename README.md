@@ -77,10 +77,13 @@ curl -fsSL .../install.sh | bash -s -- --ref v1.0.0                 # 钉住某�
 安装后首次使用：
 
 ```bash
-inspire init                                   # 账号、代理、默认工作空间
+inspire account add <name>                     # 建账号目录（~/.inspire/accounts/<name>/）
+inspire init                                   # 代理、默认工作空间等写到活动账号的 config.toml
 inspire config show --compact                  # 核对生效配置与来源
 inspire resources list --all --include-cpu     # 看实时空余
 ```
+
+多账号场景就再 `inspire account add <name2>`，`inspire account use <name>` 切换。从旧版（`[accounts."<user>"]` 布局）升级跑一次 `inspire account migrate`，它会把老 `~/.config/inspire/config.toml` + `~/.inspire/bridges-*.json` + `~/.cache/inspire-skill/web_session-*.json` 原地搬到 `~/.inspire/accounts/<name>/` 下，并把原件备份到 `~/.inspire/legacy-<timestamp>/`。
 
 之后把控制权交给 Agent，它会从 `SKILL.md` 读到所有 workflow 规则并自动执行。
 
@@ -137,6 +140,12 @@ inspire resources list --all --include-cpu     # 看实时空余
   <td>
     <h4>📅 事件 & 生命周期</h4>
     <code>inspire job events</code> / <code>hpc events</code> / <code>notebook events</code> 拉 K8s / 平台事件流；<code>notebook lifecycle &lt;id&gt;</code> 看一个实例的多次启停记录 —— 原本要翻 Web UI "详情 → 事件/生命周期"两个 tab 才看得全。
+  </td>
+</tr>
+<tr>
+  <td colspan="2">
+    <h4>🗝 多账号（一账号一目录）</h4>
+    <code>inspire account add / list / use / current / remove / migrate</code> —— 每个账号的 <code>config.toml</code>、SSH tunnel bridges、SSO session cache 都在独立目录 <code>~/.inspire/accounts/&lt;name&gt;/</code>，活动账号由 <code>~/.inspire/current</code> 一行决定。不再有 <code>[accounts."&lt;user&gt;"]</code> 合并层、不再有多个环境变量的优先级链；切账号 = 改一个文件。
   </td>
 </tr>
 </table>
