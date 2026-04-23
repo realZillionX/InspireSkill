@@ -74,26 +74,44 @@ curl -fsSL .../install.sh | bash -s -- --no-schedule                # 不装后�
 curl -fsSL .../install.sh | bash -s -- --ref v1.0.0                 # 钉住某个 tag / branch / SHA
 ```
 
-安装后首次使用，**一步一步引导**：
+安装后分**两段**一步一步来——先配账号（一次），再进每个仓库配项目（每个仓库一次）：
+
+**① 账号级**（和仓库无关，任意目录跑；完成后该账号可用于所有仓库）
 
 ```bash
-# 1. 建账号目录。沿途问：平台 username（默认=<name>）/ password（二次确认）/
-#    base URL/ 代理（有提示典型值）/ 是否设为活动账号。
-#    想跳过交互：加 --non-interactive 并把所有字段都用 flag 给齐。
+# 建账号目录。沿途问：平台 username（默认=<name>）/ password（二次确认）/
+# base URL/ 代理（有提示典型值）/ 是否设为活动账号。
+# 想跳过交互：加 --non-interactive 并把所有字段都用 flag 给齐。
 inspire account add <name>
 
-# 2. 登录平台、发现可用项目 + workspace + compute group，让你选存储池
-#    （hdd / ssd / qb-ilm / qb-ilm2）作为远端工作目录。写入 ~/.inspire/accounts/<name>/config.toml。
+# 核对账号配置生效
+inspire config show --compact
+```
+
+结果写入 `~/.inspire/accounts/<name>/config.toml`，包含身份（username / password）、`base_url`、代理等。**不包含 `target_dir`**——那是项目级的，下一步解决。
+
+**② 项目级**（每个本地仓库各做一次）
+
+```bash
+cd /path/to/your-repo
+
+# 登录平台、发现可用项目 + workspace + compute group，选当前仓库的：
+# - 绑定的 Inspire 项目
+# - 远端存储池（hdd / ssd / qb-ilm / qb-ilm2）→ 写入 target_dir
+# 结果分两处：
+#   - 账号级发现结果（workspace alias 表、compute groups）→ ~/.inspire/accounts/<name>/config.toml
+#   - 本仓库的 [context] + [paths].target_dir → ./.inspire/config.toml
 inspire init --discover
 
-# 3. 核对生效配置（来源标注哪个字段从 default / account / project / env 层来）
-inspire config show --compact
-
-# 4. 看实时空余（GPU / CPU），确认平台能连通
+# 看实时空余（GPU / CPU），确认平台能连通
 inspire resources list --all --include-cpu
 ```
 
-多账号场景就再 `inspire account add <name2>`，`inspire account use <name>` 切换。从旧版（`[accounts."<user>"]` 布局）升级跑一次 `inspire account migrate`，它会把老 `~/.config/inspire/config.toml` + `~/.inspire/bridges-*.json` + `~/.cache/inspire-skill/web_session-*.json` 原地搬到 `~/.inspire/accounts/<name>/` 下，并把原件备份到 `~/.inspire/legacy-<timestamp>/`。
+**为什么分两段**：`target_dir` 是"远端工作目录"，每个仓库都不同，必须**在仓库里**跑 `init --discover` 才能把它落到该仓库的 `.inspire/config.toml`。CLI 会直接拒绝账号 config.toml 里出现 `[paths]`——避免把项目级状态错放到账号层（不同仓库默默相互污染）。
+
+**多账号**：`inspire account add <name2>` 再加一个，`inspire account use <name>` 切换。
+
+**从旧版升级**：`inspire account migrate` 一次性搬 `~/.config/inspire/config.toml` + `~/.inspire/bridges-*.json` + `~/.cache/inspire-skill/web_session-*.json` 到 `~/.inspire/accounts/<name>/`，原件备份到 `~/.inspire/legacy-<timestamp>/`。老的 `[paths].target_dir` **不会**被搬（它是项目级的），迁移命令会显式提醒你在各个仓库里重跑 `inspire init --discover`。
 
 之后把控制权交给 Agent，它会从 `SKILL.md` 读到所有 workflow 规则并自动执行。
 
