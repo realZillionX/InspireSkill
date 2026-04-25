@@ -244,9 +244,10 @@ def format_resources(specs: List[Dict[str, Any]], groups: List[Dict[str, Any]]) 
         [
             "",
             "Usage:",
-            "- --resource 'GPUA' -> 1x GPUA GPU",
-            "- --resource '4xGPUA' -> 4x GPUA GPU",
-            "- --resource '8 GPUA' -> 8x GPUA GPU",
+            "- --quota '1,20,200' -> 1 GPU + 20 CPU + 200 GiB",
+            "- --quota '4,80,800' -> 4 GPUs + 80 CPU + 800 GiB",
+            "- --quota '0,4,32'   -> CPU-only (4 CPU + 32 GiB)",
+            "  See 'inspire resources specs' for valid triples; add --group to disambiguate.",
         ]
     )
 
