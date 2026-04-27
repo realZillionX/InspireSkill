@@ -72,30 +72,60 @@
 
 > **平台支持**：macOS + Linux 一等公民。**Windows 用户请用 [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install)**——CLI 依赖 SSH / rsync / GPFS 目录约定 / POSIX 文件权限，Windows 原生不在 roadmap。
 
-**Requirements**：`bash` · `curl` · `tar` · Python 3.10+ · `uv` 或 `pipx`
+### 安装
+
+**前置**：`bash` · `curl` · `tar` · Python 3.10+ · 已装 `uv`（推荐）或 `pipx` 任一。两个都没装就先装 `uv`：
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+然后一行装好 InspireSkill：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/realZillionX/InspireSkill/main/scripts/install.sh | bash
 ```
 
-**不需要把仓库克隆到本地。** 脚本会：
+**不需要把仓库克隆到本地。** 脚本会:
 
-1. 用 `uv tool install` 或 `pipx install` 从 `git+https://github.com/realZillionX/InspireSkill.git#subdirectory=cli` **直接拉包装进隔离 venv**，`inspire` 自动挂到 `~/.local/bin/`。
-2. 自动探测本机 harness（Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode），把 `SKILL.md` 与 `references/` 拷贝到对应 skills 目录。
-3. 为 Codex 额外生成 `agents/openai.yaml`。
-4. 挂一个每日静默检查上游新版本的后台任务（可用 `--no-schedule` 关）。
+1. 从 PyPI 用 `uv tool install` / `pipx install` 拉 `inspire-skill` 进隔离 venv,`inspire` 落到 `~/.local/bin/inspire`。
+2. **自动确保 `~/.local/bin` 在 PATH 上**(若不在,自动跑 `uv tool update-shell` / `pipx ensurepath` 改 shell rc;然后提示你 `exec $SHELL` 或开新终端生效)。
+3. 自动探测本机 harness(Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode),把 `SKILL.md` 与 `references/` 拷贝到对应 skills 目录;Codex 额外生成 `agents/openai.yaml`。
+4. macOS 上挂一个每日静默版本检查的 launchd agent(代理变量从你当前 shell 读取,没有就不设)。
 
-想指定范围：
+`--ref` 可以钉到 **branch / tag / SHA** 任一种(走 git 而不是 PyPI):
 
 ```bash
-curl -fsSL .../install.sh | bash -s -- --harness claude             # 单个
-curl -fsSL .../install.sh | bash -s -- --harness claude,codex       # 多个
-curl -fsSL .../install.sh | bash -s -- --no-cli                     # 仅刷 SKILL / references
-curl -fsSL .../install.sh | bash -s -- --no-schedule                # 不装后台检查任务
-curl -fsSL .../install.sh | bash -s -- --ref v1.0.0                 # 钉住某个 tag / branch / SHA
+curl -fsSL .../install.sh | bash -s -- --harness claude             # 只装一家 harness
+curl -fsSL .../install.sh | bash -s -- --harness claude,codex       # 多家
+curl -fsSL .../install.sh | bash -s -- --no-cli                     # 仅刷 SKILL / references,不动 CLI
+curl -fsSL .../install.sh | bash -s -- --no-schedule                # 不挂后台检查 agent
+curl -fsSL .../install.sh | bash -s -- --ref v3.0.3                 # 钉到 tag
+curl -fsSL .../install.sh | bash -s -- --ref my-feature-branch      # 或 branch
+curl -fsSL .../install.sh | bash -s -- --ref 4b7423a                # 或 SHA
 ```
 
-安装后分**两段**一步一步来——先配账号（一次），再进每个仓库配项目（每个仓库一次）：
+> **常见问题**:
+> - **装完后 `inspire: command not found`** → 安装脚本会自动把 `~/.local/bin` 加到你的 shell rc,但当前 shell 还没重新加载。运行 `exec $SHELL` 或开新终端。
+> - **`installer failed` / 镜像超时** → 中国大陆走清华镜像快很多:`UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple curl ... | bash`。
+> - **同一台机已经装过 / 想换 installer** → 直接重跑 `curl ... | bash` 即可,脚本是幂等的;若之前用 `pipx` 装过、现在 `uv` 也装了,会自动清掉旧的 pipx 副本以避免 `~/.local/bin/inspire` shim 冲突。
+
+### 更新
+
+```bash
+inspire update                # CLI 包 + SKILL/references 一起升到最新
+inspire update --check        # 只检查,不动
+inspire update --cli-only     # 仅升 Python 包
+inspire update --skill-only   # 仅刷 SKILL.md / references/
+```
+
+`inspire update` 会自动识别你这套是 `uv tool` 还是 `pipx` 装的并调用对应升级命令。**首次升级到 v3.0.3+ 之后**所有后续 patch 都直接 `inspire update` 即可;再也不用重跑 install.sh。
+
+如果 `inspire update` 反馈"this build isn't managed by uv tool / pipx"(几乎不应该发生 —— v3.0.3 已修),它会同时打印你这套是怎么装的 + 三条具体的修复路径。
+
+### 完整初始化(安装后必跑)
+
+分**两段**——先配账号(一次),再进每个仓库配项目(每个仓库一次):
 
 **① 账号级**（和仓库无关，任意目录跑；完成后该账号可用于所有仓库）
 
@@ -216,20 +246,11 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 ---
 
-## 🔧 维护承诺与自动更新
+## 🔧 维护承诺
 
 **启智平台的调度语义、资源组划分、镜像可用性会频繁变化。** 一旦平台侧改了而 Skill / CLI 没跟进，Agent 就会按失效的路径执行，产生错误结果。
 
-维护者 [@realZillionX](https://github.com/realZillionX) 会**高频率、持续**跟进上游变更。你只要：
-
-```bash
-inspire update            # 拉新版 CLI + 刷 SKILL.md / references
-inspire update --check    # 只检查不升级
-inspire update --cli-only # 仅升级 Python 包
-inspire update --skill-only # 仅刷 SKILL / references
-```
-
-有新版本时 CLI 会在任意 `inspire <subcommand>` 的 stderr 提醒一行。直接跑 `inspire update` 就行。
+维护者 [@realZillionX](https://github.com/realZillionX) 会**高频率、持续**跟进上游变更。每次发版后,任意 `inspire <subcommand>` 都会在 stderr 提醒一行,跑 `inspire update` 即升(用法见上面 [更新](#更新) 段)。
 
 平台侧行为突变又未及时 patch 时，在 [issue tracker](https://github.com/realZillionX/InspireSkill/issues) 开一条，附 `inspire --debug <cmd>` 的 trace（CLI 会自动脱敏 token / cookie / proxy secrets）。**反馈流程的更多细节见下方"开发与贡献"一节。**
 
