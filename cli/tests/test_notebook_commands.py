@@ -487,6 +487,7 @@ def test_run_notebook_ssh_validates_dropbear_setup_script(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "GPUA"}}
         },
     )
@@ -564,6 +565,7 @@ def test_run_notebook_ssh_fails_fast_on_account_mismatch(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "user_id": "other-user",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "GPUA"}},
         },
@@ -636,6 +638,7 @@ def test_run_notebook_ssh_passes_resolved_runtime_to_setup(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "CPU"}}
         },
     )
@@ -733,6 +736,7 @@ def test_run_notebook_ssh_refreshes_saved_profile_on_notebook_mismatch(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "CPU"}}
         },
     )
@@ -784,12 +788,12 @@ def test_run_notebook_ssh_refreshes_saved_profile_on_notebook_mismatch(
     )
 
     assert setup_called["value"] is True
-    # Cache key is now always the notebook's canonical name (display name → fallback nb-<id[:8]>).
-    # The pre-existing 'shared-profile' entry binds to a *different* notebook_id, so it is
+    # Cache key is the notebook's canonical display name. The pre-existing
+    # 'shared-profile' entry binds to a *different* notebook_id, so it is
     # left untouched; the new connection is saved under its own canonical key.
     untouched = fake_tunnel_config.bridges["shared-profile"]
     assert getattr(untouched, "notebook_id", None) == "notebook-old"
-    canonical_key = "nb-notebook"  # display_name absent → fallback "nb-" + id[:8]
+    canonical_key = "test-nb"  # mock notebook_detail's display name
     saved_profile = fake_tunnel_config.bridges[canonical_key]
     assert getattr(saved_profile, "notebook_id", None) == "notebook-12345678"
 
@@ -837,6 +841,7 @@ def test_run_notebook_ssh_interactive_reconnects_after_drop(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "CPU"}}
         },
     )
@@ -943,6 +948,7 @@ def test_run_notebook_ssh_command_uses_non_interactive_executor(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "CPU"}}
         },
     )
@@ -1170,6 +1176,7 @@ def test_run_notebook_ssh_command_timeout_is_reported(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "CPU"}}
         },
     )
@@ -1296,6 +1303,7 @@ def test_run_notebook_ssh_command_failure_reports_exit_code_and_grep_hint(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "CPU"}}
         },
     )
@@ -1401,6 +1409,7 @@ def test_run_notebook_ssh_reports_when_tunnel_not_ready(
         browser_api_module,
         "wait_for_notebook_running",
         lambda notebook_id, session=None: {
+            "name": "test-nb",
             "resource_spec_price": {"gpu_info": {"gpu_product_simple": "CPU"}}
         },
     )
