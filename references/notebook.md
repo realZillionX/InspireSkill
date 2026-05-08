@@ -37,9 +37,51 @@ inspire notebook exec <name> "cd <repo> && export X=1 && ./run.sh"
 
 ## 3. SSH bootstrap
 
-`inspire notebook ssh <name>` 对任何镜像、计算组和公网状态都应可用。CLI 会在容器里启动 sshd 和 rtunnel，通路缓存到本地。失败时加载 [troubleshooting.md](troubleshooting.md)。
+`inspire notebook ssh <name>` 对任何镜像、计算组和公网状态都应可用。CLI 会在容器里启动 sshd 和 rtunnel，通路缓存到本地。
 
 冷启动时间很贵时，可以 `image save` 派生镜像固化环境；一次性任务用完即弃即可。
+
+CLI 在容器内跑 bootstrap shell 做两件事：
+
+1. 起 sshd：如果 `/usr/sbin/sshd` 不在，先从 `/inspire/hdd/global_public/inspire-skill-bootstrap/v1/sshd-debs/` 安装离线 deb，再补 `sshd` 用户和最小 `/etc/ssh/sshd_config`。
+2. 起 rtunnel：直接 exec `/inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel`，把容器 `22222` 暴露给平台 WSS。
+
+两步都不走外网。失败时先看：
+
+- `/tmp/rtunnel-server.log`
+- `/tmp/sshd-bootstrap.log`
+- `/var/log/dpkg.log` 末尾
+- `ps -ef | grep -E '[s]shd -p 22222|[r]tunnel'`
+
+常见现象：
+
+| 现象 | 处理 |
+| --- | --- |
+| 没能从 `global_public` kit 拿到 rtunnel | 容器里检查 `ls /inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-amd64/rtunnel`。不存在通常是平台挂载覆盖问题，找 平台运维。 |
+| `exec format error` / rtunnel 秒退 | kit 中二进制架构不匹配或文件损坏。提 issue 时附 `uname -m` 和 `file /inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-*/rtunnel`。 |
+| `dpkg: error processing archive ...` | 容器已有 openssh 组件且版本冲突，可在 Web 终端里手动 `dpkg -i --force-overwrite /inspire/hdd/global_public/inspire-skill-bootstrap/v1/sshd-debs/*.deb`。 |
+| `Privilege separation user sshd does not exist` | 离线 deb 安装没有跑完整 postinst。CLI bootstrap 会补 `useradd -r -M -d /run/sshd -s /usr/sbin/nologin sshd`。 |
+| `/etc/ssh/sshd_config: No such file or directory` | CLI bootstrap 会写最小 config。不要手动写 `Port` / `ListenAddress`，否则会和命令行参数叠加导致 bind 冲突。 |
+
+需要手工复现时，在容器 Web 终端里跑：
+
+```bash
+KIT=/inspire/hdd/global_public/inspire-skill-bootstrap/v1
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+RT_BIN="$KIT/rtunnel/linux-$ARCH/rtunnel"
+
+[ -x /usr/sbin/sshd ] || dpkg -i "$KIT/sshd-debs"/*.deb
+getent passwd sshd >/dev/null || useradd -r -M -d /run/sshd -s /usr/sbin/nologin sshd
+[ -f /etc/ssh/sshd_config ] || printf 'UsePAM no\nStrictModes no\nSubsystem sftp /usr/lib/openssh/sftp-server\n' > /etc/ssh/sshd_config
+
+mkdir -p /run/sshd && ssh-keygen -A >/dev/null 2>&1
+/usr/sbin/sshd -p 22222 -o ListenAddress=127.0.0.1 -o PermitRootLogin=yes \
+  -o PasswordAuthentication=no -o PubkeyAuthentication=yes
+
+nohup "$RT_BIN" 22222 31337 >/tmp/rtunnel-server.log 2>&1 &
+```
+
+之后回本机重跑 `inspire notebook ssh <notebook-name>`。
 
 ## 4. 代码与文件流转
 
@@ -50,6 +92,8 @@ inspire notebook exec <name> "cd <repo> && export X=1 && ./run.sh"
 | 非 Git 文件 | `notebook scp`，远端路径优先写绝对路径 |
 | 目标计算组不可上网但共享路径可见 | 在同一路径的可上网区 notebook 做 git 操作，离线训练实例只读共享盘结果 |
 
+`notebook scp` 不是源码同步工具。源码走 `git push` + 远端 `git pull`，否则容易慢且不一致。
+
 日常闭环：
 
 ```bash
@@ -58,6 +102,23 @@ inspire notebook exec <notebook-name> "cd <repo> && git pull && git log -1 --one
 inspire notebook ssh <notebook-name>
 inspire notebook exec <notebook-name> "hostname"
 ```
+
+大规模 `mv` / `cp` / `rm` 前先探形状：
+
+```bash
+ls -A <dir> | wc -l
+du -sh --max-depth=1 <dir>
+```
+
+按形状选策略：
+
+| 形状 | 策略 |
+| --- | --- |
+| 顶层 fan-out 大且大小均匀 | `find <root> -mindepth 1 -maxdepth 1 -print0 \| xargs -0 -n 1 -P 16 rm -rf --` |
+| 一两个巨型子树 | 下钻一两层再 fan-out，否则并行度实际只有 $$1$$ 路 |
+| 百万级小文件 | 优先 GNU `find -delete` 或 `rsync --delete-after empty/ target/`，减少 fork 和 metadata 压力 |
+
+超过 $$20$$ 分钟的操作一律 `nohup ... &` + sentinel 文件，本地轮询远端 sentinel；不要让 `notebook exec` 同步挂住。并行度不要无脑拉到 $$64$$ 以上，GPFS metadata server 是共享资源，`-P 16` 通常已经够。
 
 ## 5. 基底 notebook 与镜像
 

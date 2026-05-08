@@ -1,6 +1,6 @@
 # Browser API（`<platform-host>` Web 前端用的 API）
 
-> **状态**：非官方、无公开合约、平台侧可随时变更。本文档基于 InspireSkill CLI 侧 [`cli/inspire/platform/web/browser_api/`](../cli/inspire/platform/web/browser_api/) 的反向使用整理，是当前 `<platform-host>` 前端仍在打的那套路径。任何变动以 `inspire --debug <cmd>` 观察到的实际流量为准。
+> **状态**：非官方、无公开合约、平台侧可随时变更。本文档基于 InspireSkill CLI 侧 [`cli/inspire/platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) 的反向使用整理，是当前 `<platform-host>` 前端仍在打的那套路径。任何变动以 `inspire --debug <cmd>` 观察到的实际流量为准。
 
 ## 为什么同时存在 Browser API 和 OpenAPI？
 
@@ -8,8 +8,8 @@
 
 | 链路 | Prefix（默认） | 认证 | CLI 侧封装 | 对外承诺 |
 | --- | --- | --- | --- | --- |
-| **OpenAPI** | `/openapi/v1` | Bearer token (username/password → `/auth/token` 换得) | [`platform/openapi/`](../cli/inspire/platform/openapi/) | 公开合约，**仅 7 条端点**：train_job / hpc_jobs 的 `create / detail / stop` + `cluster_nodes/list` |
-| **Browser API** | `/api/v1` | 前端 SSO session cookie（Keycloak），需要 `Referer` 指向对应页面 | [`platform/web/browser_api/`](../cli/inspire/platform/web/browser_api/) | 非公开，但**暴露得比 OpenAPI 全得多** —— 列任务 / 事件查询 / 镜像 CRUD / 资源价格 / 计算组可用量都走这里 |
+| **OpenAPI** | `/openapi/v1` | Bearer token (username/password → `/auth/token` 换得) | [`platform/openapi/`](../../cli/inspire/platform/openapi/) | 公开合约，**仅 7 条端点**：train_job / hpc_jobs 的 `create / detail / stop` + `cluster_nodes/list` |
+| **Browser API** | `/api/v1` | 前端 SSO session cookie（Keycloak），需要 `Referer` 指向对应页面 | [`platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) | 非公开，但**暴露得比 OpenAPI 全得多** —— 列任务 / 事件查询 / 镜像 CRUD / 资源价格 / 计算组可用量都走这里 |
 
 **经验法则**：
 
@@ -19,7 +19,7 @@
 
 ## 认证模型
 
-Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏览器 SSO cookie（Keycloak 侧下发）。CLI 里 [`inspire/platform/web/session.py`](../cli/inspire/platform/web/session.py) 用 Playwright 无头浏览器走一遍 Keycloak 登录拿到 session，之后所有请求都用这个 session。
+Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏览器 SSO cookie（Keycloak 侧下发）。CLI 里 [`inspire/platform/web/session.py`](../../cli/inspire/platform/web/session.py) 用 Playwright 无头浏览器走一遍 Keycloak 登录拿到 session，之后所有请求都用这个 session。
 
 关键细节：
 - 每次请求**必须带 `Referer`**，指向该端点对应的前端页面（如 `/jobs/distributedTraining`、`/jobs/interactiveModeling`）。没 Referer 或 Referer 错了会被后端拒。
@@ -118,7 +118,7 @@ OpenAPI 这侧只有 `train_job/{create,detail,stop}`。**`list` 和事件都只
 
 ### Ray 任务（弹性计算）
 
-Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：一个 head 节点跑 driver / 调度，加一组或多组 worker；每组 worker 的实例数在 `min_instances` 与 `max_instances` 之间按平台实时负载扩缩。这和训练任务（`train_job`）固定 `instance_count`、HPC（`hpc_jobs`）固定 `number_of_tasks` 的语义完全不同，后端也是单独一套 `ray_job` 域，**OpenAPI 未暴露，只有 Browser API**。CLI 侧封装在 [`browser_api.ray_jobs`](../cli/inspire/platform/web/browser_api/ray_jobs.py)，对应 `inspire ray create/list/status/stop/delete`。
+Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：一个 head 节点跑 driver / 调度，加一组或多组 worker；每组 worker 的实例数在 `min_instances` 与 `max_instances` 之间按平台实时负载扩缩。这和训练任务（`train_job`）固定 `instance_count`、HPC（`hpc_jobs`）固定 `number_of_tasks` 的语义完全不同，后端也是单独一套 `ray_job` 域，**OpenAPI 未暴露，只有 Browser API**。CLI 侧封装在 [`browser_api.ray_jobs`](../../cli/inspire/platform/web/browser_api/ray_jobs.py)，对应 `inspire ray create/list/status/stop/delete`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
@@ -252,6 +252,8 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 **只读部分已封装**（`inspire model list/status/versions`）。创建 / 发版 / 删除平台侧留着但 CLI 不覆盖 —— 参数太多且 body 字段名与 UI 强绑定，目前只能走 `/modelLibrary` 页面。
 
+Agent 默认看人类输出；结构化输出只用于脚本。平台的 `list` 端点会把最新版本属性合入模型条目，而 `detail` 端点只返回模型主记录，所以 `is_vllm_compatible` 在 `list` 与 `status` 中可能不一致。要准确的版本属性，用 `inspire model versions <model-id>`。
+
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
 | `POST` | `{prefix}/model/list` | 工作空间下的模型注册表。body: `{page, page_size, filter_by:{}, workspace_id}` | `browser_api.models.list_models`；`inspire model list` |
@@ -273,7 +275,7 @@ OpenAPI 有 `create / detail / stop` 3 条（见 [openapi.md](openapi.md) 第 3 
 
 ### SSH 密钥
 
-**CLI 目前不碰平台层 SSH key**（`inspire` 的 SSH 用户功能是在 notebook 内部起 dropbear，见 [cli/examples/setup_ssh_dropbear.sh](../cli/examples/setup_ssh_dropbear.sh)），但平台自带一套 SSH key 管理：
+**CLI 目前不碰平台层 SSH key**（`inspire` 的 SSH 用户功能是在 notebook 内部起 dropbear，相关实现见 [`rtunnel.py`](../../cli/inspire/platform/web/browser_api/rtunnel.py)），但平台自带一套 SSH key 管理：
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |

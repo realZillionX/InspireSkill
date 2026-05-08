@@ -74,38 +74,14 @@
 
 ### 安装
 
-**前置**：`bash` · `curl` · `tar` · Python 3.10+ · 已装 `uv`（推荐）或 `pipx` 任一。两个都没装就先装 `uv`：
+**前置**：`bash` · `curl` · `tar` · Python 3.10+ · 已装 `uv`（推荐）或 `pipx` 任一。
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-然后一行装好 InspireSkill：
-
-```bash
 curl -fsSL https://raw.githubusercontent.com/realZillionX/InspireSkill/main/scripts/install.sh | bash
 ```
 
-**不需要把仓库克隆到本地。** 脚本会做这几件事：
-
-1. 从 PyPI 用 `uv tool install` / `pipx install` 拉 `inspire-skill` 进隔离 venv，`inspire` 落到 `~/.local/bin/inspire`。
-2. **自动确保 `~/.local/bin` 在 PATH 上**（若不在，自动跑 `uv tool update-shell` / `pipx ensurepath` 改 shell rc；然后提示你 `exec $SHELL` 或开新终端生效）。
-3. 自动探测本机 harness（Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode），把 `SKILL.md` 与 `references/` 拷贝到对应 skills 目录；Codex 额外生成 `agents/openai.yaml`。
-4. macOS 上挂一个每日静默版本检查的 launchd agent。
-
-可选参数：
-
-```bash
-curl -fsSL .../install.sh | bash -s -- --harness claude             # 只装一家 harness
-curl -fsSL .../install.sh | bash -s -- --harness claude,codex       # 多家
-curl -fsSL .../install.sh | bash -s -- --no-cli                     # 仅刷 SKILL / references，不动 CLI
-curl -fsSL .../install.sh | bash -s -- --no-schedule                # 不挂后台检查 agent
-```
-
-> **常见问题**：
-> - **装完后 `inspire: command not found`** → 安装脚本会自动把 `~/.local/bin` 加到你的 shell rc，但当前 shell 还没重新加载。运行 `exec $SHELL` 或开新终端。
-> - **`installer failed` / 镜像超时** → 中国大陆走清华镜像快很多：`UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple curl ... | bash`。
-> - **同一台机已经装过 / 想换 installer** → 直接重跑 `curl ... | bash` 即可，脚本是幂等的；若之前用 `pipx` 装过、现在 `uv` 也装了，会自动清掉旧的 pipx 副本以避免 `~/.local/bin/inspire` shim 冲突。
+安装、可选参数和常见问题见 [references/setup/install-and-config.md](references/setup/install-and-config.md)。
 
 ### 更新
 
@@ -116,64 +92,19 @@ inspire update --cli-only     # 仅升 Python 包
 inspire update --skill-only   # 仅刷 SKILL.md / references/
 ```
 
-`inspire update` 会自动识别你这套是 `uv tool` 还是 `pipx` 装的并调用对应升级命令。**首次升级到 v3.0.3+ 之后**所有后续 patch 都直接 `inspire update` 即可；再也不用重跑 install.sh。
-
-如果 `inspire update` 反馈 "this build isn't managed by uv tool / pipx"（几乎不应该发生 —— v3.0.3 已修），它会同时打印你这套是怎么装的 + 三条具体的修复路径。
-
-#### 从 v3.0.3 之前的版本升级（v1.x / v2.x / v3.0.0–v3.0.2）
-
-v3.0.2 之前 `inspire update` 在 `uv tool` 装的环境上会因为 detector bug 拒绝自动升级。修好的版本需要另外灌进来一次：
-
-**重跑 install.sh**（等价于「原地强制覆盖」）：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/realZillionX/InspireSkill/main/scripts/install.sh | bash
-```
-
-脚本对 `uv tool install` / `pipx install` 都加了 `--force`，会直接覆盖旧版本不需要先卸载。SKILL.md 和 references/ 也会一并刷成最新。
-
-落到 v3.0.3 之后 `inspire update` 就能正常自动升所有未来 patch 了，这个迁移每台机器只需要做一次。
+升级旧版本和 installer 检测说明见 [references/setup/install-and-config.md](references/setup/install-and-config.md)。
 
 ### 完整初始化（安装后必跑）
 
-分**两段**—— 先配账号（一次），再进每个仓库配项目（每个仓库一次）：
-
-**① 账号级**（和仓库无关，任意目录跑；完成后该账号可用于所有仓库）
-
 ```bash
-# 建账号目录。沿途问：平台 username（默认=<name>）/ password（二次确认）/
-# base URL/ 代理（有提示典型值）/ 是否设为活动账号。
-# 想跳过交互：加 --non-interactive 并把所有字段都用 flag 给齐。
 inspire account add <name>
-
-# 核对账号配置生效
 inspire config show --compact
-```
-
-结果写入 `~/.inspire/accounts/<name>/config.toml`，包含身份（username / password）、`base_url`、代理等。**不包含 `target_dir`**——那是项目级的，下一步解决。
-
-**② 项目级**（每个本地仓库各做一次）
-
-```bash
 cd /path/to/your-repo
-
-# 登录平台、发现可用项目 + workspace + compute group，选当前仓库的：
-# - 绑定的 Inspire 项目
-# - 远端存储池（hdd / ssd / qb-ilm / qb-ilm2）→ 写入 target_dir
-# 结果分两处：
-#   - 账号级发现结果（workspace alias 表、compute groups）→ ~/.inspire/accounts/<name>/config.toml
-#   - 本仓库的 [context] + [paths].target_dir → ./.inspire/config.toml
 inspire init --discover
-
-# 看实时空余（GPU / CPU），确认平台能连通
 inspire resources list --all --include-cpu
 ```
 
-**为什么分两段**：`target_dir` 是"远端工作目录"，每个仓库都不同，必须**在仓库里**跑 `init --discover` 才能把它落到该仓库的 `.inspire/config.toml`。CLI 会直接拒绝账号 config.toml 里出现 `[paths]`——避免把项目级状态错放到账号层（不同仓库默默相互污染）。
-
-**多账号**：`inspire account add <name2>` 再加一个，`inspire account use <name>` 切换。
-
-之后把控制权交给 Agent，它会从 `SKILL.md` 读到所有 workflow 规则并自动执行。
+账号级 / 项目级配置分层、多账号和代理 setup 见 [references/setup/install-and-config.md](references/setup/install-and-config.md)。
 
 ---
 
@@ -283,14 +214,13 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 ## 文档索引
 
 - [**SKILL.md**](SKILL.md) — Agent 看的主规约：硬约束、基础命令入口和按需加载索引。
-- [references/openapi.md](references/openapi.md) — `/openapi/v1` 公开合约（10 条端点：train_job / hpc_jobs / inference_servings 的 `create/detail/stop` + `cluster_nodes/list`；CLI 都已封装，`inference_servings` 由 `inspire serving` 暴露）。
-- [references/browser-api.md](references/browser-api.md) — `/api/v1` 前端 SSO API（列表 / 事件 / 模型注册表 / 部署管理 / 用户权限 / 配额 …… 观测性几乎全在这里，OpenAPI 上没有）。
+- [references/setup/install-and-config.md](references/setup/install-and-config.md) — 安装、更新、账号初始化和项目初始化。
+- [references/dev/openapi.md](references/dev/openapi.md) — `/openapi/v1` 公开合约（10 条端点：train_job / hpc_jobs / inference_servings 的 `create/detail/stop` + `cluster_nodes/list`；CLI 都已封装，`inference_servings` 由 `inspire serving` 暴露）。
+- [references/dev/browser-api.md](references/dev/browser-api.md) — `/api/v1` 前端 SSO API（列表 / 事件 / 模型注册表 / 部署管理 / 用户权限 / 配额 …… 观测性几乎全在这里，OpenAPI 上没有）。
 - [references/resources-and-paths.md](references/resources-and-paths.md) — 实时资源、规格三元组、共享盘作用域、存储池和项目路径。
 - [references/notebook.md](references/notebook.md) — Notebook 创建、SSH、远程执行、传文件和镜像固化。
-- [references/compute-workloads.md](references/compute-workloads.md) — GPU job、CPU HPC、Ray 的适用边界、调度语义和示例。
+- [references/compute-workloads.md](references/compute-workloads.md) — GPU job、CPU HPC、Ray、serving 的适用边界、调度语义和示例。
 - [references/workflows.md](references/workflows.md) — CPU 准备、数据处理、分布式训练三阶段项目流程。
-- [references/troubleshooting.md](references/troubleshooting.md) — SSH bootstrap / rtunnel / HPC 异常状态对照 / 镜像保存等排障 checklist。
-- [references/less-used-commands.md](references/less-used-commands.md) — 不在主速查表里但 CLI 已封装的命令：`serving` / `model` / `project detail|owners` / `user quota|api-keys`。
 - [`cli/`](cli/) — CLI 源码；入口 `cli/inspire/cli/main.py`。
 - [`scripts/install.sh`](scripts/install.sh) — 面向用户的 curl-pipe-bash 安装器。
 
