@@ -43,7 +43,7 @@
 | **上下文来源** | 只有实例里能看到的东西；你本地代码仓库不在场 | 本机完整 repo + git 状态 + 编辑器 + 其他 MCP 工具（Figma / Preview / Playwright …）一起可用 |
 | **计算占用** | Agent 进程吃 Inspire 实例的 CPU / RAM 配额；API key 必须放在实例里 | Agent 进程跑本机；Inspire 实例的 CPU / RAM 全给训练 / HPC；API key 只留本地 |
 | **连接依赖** | Web UI 断 = Agent 断；网络中断对话就停 | `inspire` CLI 直打平台 API；Agent 推理甚至可以完全离 平台内网 |
-| **自动化 / 可复现** | 对话历史锁在浏览器 session 里 | 命令流可保存 / 回放；`inspire --json ...` 被其他脚本直接消费 |
+| **自动化 / 可复现** | 对话历史锁在浏览器 session 里 | 命令流可保存 / 回放；人类格式给 Agent 决策，结构化输出留给脚本消费 |
 
 一句话：**InspireCode 把你搬进 Inspire，InspireSkill 把 Inspire 变成 Agent 的一把工具。**
 
@@ -55,7 +55,7 @@
 
 | 维度 | [Inspire-cli](https://github.com/EmbodiedForge/Inspire-cli) | [qzcli_tool](https://github.com/tianyilt/qzcli_tool) | **InspireSkill** |
 | --- | --- | --- | --- |
-| **License / 分发** | Proprietary, members-only · git+uv only | 无 LICENSE · git clone only | **MIT · PyPI + `curl \| install.sh`** |
+| **License / 分发** | Proprietary, members-only · 源码渠道 | 无 LICENSE · 源码渠道 | **MIT · PyPI + `curl \| install.sh`** |
 | **不联网 SSH bootstrap** | 五路 fallback，需要用户预配 `[ssh].rtunnel_bin` / `sshd_deb_dir` 或容器有公网 | 无 SSH/tunnel 抽象 | **零配置**，kit 在 `/inspire/hdd/global_public/` 上，所有用户共享 |
 | **平台 API 覆盖** | 10 个 endpoint | 13 个 endpoint | **31 个 endpoint** |
 | **事件 / 生命周期 / GPU 利用率查询** | 无 | 无 | **5 类 events + 4 类资源 metrics + run_index 生命周期** |
@@ -91,18 +91,15 @@ curl -fsSL https://raw.githubusercontent.com/realZillionX/InspireSkill/main/scri
 1. 从 PyPI 用 `uv tool install` / `pipx install` 拉 `inspire-skill` 进隔离 venv，`inspire` 落到 `~/.local/bin/inspire`。
 2. **自动确保 `~/.local/bin` 在 PATH 上**（若不在，自动跑 `uv tool update-shell` / `pipx ensurepath` 改 shell rc；然后提示你 `exec $SHELL` 或开新终端生效）。
 3. 自动探测本机 harness（Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode），把 `SKILL.md` 与 `references/` 拷贝到对应 skills 目录；Codex 额外生成 `agents/openai.yaml`。
-4. macOS 上挂一个每日静默版本检查的 launchd agent（代理变量从你当前 shell 读取，没有就不设）。
+4. macOS 上挂一个每日静默版本检查的 launchd agent。
 
-`--ref` 可以钉到 **branch / tag / SHA** 任一种（走 git 而不是 PyPI）：
+可选参数：
 
 ```bash
 curl -fsSL .../install.sh | bash -s -- --harness claude             # 只装一家 harness
 curl -fsSL .../install.sh | bash -s -- --harness claude,codex       # 多家
 curl -fsSL .../install.sh | bash -s -- --no-cli                     # 仅刷 SKILL / references，不动 CLI
 curl -fsSL .../install.sh | bash -s -- --no-schedule                # 不挂后台检查 agent
-curl -fsSL .../install.sh | bash -s -- --ref v3.0.3                 # 钉到 tag
-curl -fsSL .../install.sh | bash -s -- --ref my-feature-branch      # 或 branch
-curl -fsSL .../install.sh | bash -s -- --ref 4b7423a                # 或 SHA
 ```
 
 > **常见问题**：
@@ -125,28 +122,15 @@ inspire update --skill-only   # 仅刷 SKILL.md / references/
 
 #### 从 v3.0.3 之前的版本升级（v1.x / v2.x / v3.0.0–v3.0.2）
 
-v3.0.2 之前 `inspire update` 在 `uv tool` 装的环境上会因为 detector bug 拒绝自动升级，v3.0.3 之前 `install.sh` 在 `--ref v<tag>` 时会 404，这两段代码本身在你机器上就是坏的 —— **修好的版本得另外灌进来一次**。两条路任选：
+v3.0.2 之前 `inspire update` 在 `uv tool` 装的环境上会因为 detector bug 拒绝自动升级。修好的版本需要另外灌进来一次：
 
-**最简单：重跑 install.sh**（等价于「原地强制覆盖」）：
+**重跑 install.sh**（等价于「原地强制覆盖」）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/realZillionX/InspireSkill/main/scripts/install.sh | bash
 ```
 
 脚本对 `uv tool install` / `pipx install` 都加了 `--force`，会直接覆盖旧版本不需要先卸载。SKILL.md 和 references/ 也会一并刷成最新。
-
-**或者直接调底层包管理器**（如果你清楚自己是哪套）：
-
-```bash
-# uv tool 用户：
-uv tool upgrade inspire-skill
-
-# pipx 用户：
-pipx upgrade inspire-skill
-
-# 其它 venv / pip install -e 用户：
-pip install -U inspire-skill
-```
 
 落到 v3.0.3 之后 `inspire update` 就能正常自动升所有未来 patch 了，这个迁移每台机器只需要做一次。
 
@@ -286,21 +270,25 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 ## 开发与贡献
 
-项目由 [@realZillionX](https://github.com/realZillionX) 维护，节奏与启智平台的接口 / 调度语义紧密绑定。为了让上游变更能被**最快、最一致地**消化进 CLI + SKILL.md + `references/`，合作方式有意简化：
+项目由 [@realZillionX](https://github.com/realZillionX) 维护，节奏与启智平台的接口 / 调度语义紧密绑定。为了让上游变更能被**最快、最一致地**消化进 CLI + SKILL.md + `references/`，贡献入口按变更风险分层：
 
-- **不建议提 PR。** 平台语义变化快（端点下线 / body schema 改名 / 权限矩阵重排），外部 PR 从提交到 review 完成的窗口里，仓库这边的 CLI / SKILL.md 往往已经跟着上游动了——合并时容易语义错位。维护者更倾向于亲自 implement 并控制上游同步节奏。
-- **请提 [Issue](https://github.com/realZillionX/InspireSkill/issues)。** Bug / 端点失效 / SKILL.md 里某条规则不再适用 / CLI UX 想改进 / 新观察到的 Browser API 端点——任何想反馈的都用 Issue 描述问题场景，**附上 `inspire --debug <cmd>` 的日志最好**（CLI 自动脱敏 token / cookie）。维护者会评估后纳入后续版本，通常几天内发新版。
+- **欢迎小而清楚的 PR。** 文档修正、SKILL.md 规则补丁、端点失效修复、可复现的小型 CLI bugfix 都可以直接提 PR；长期协作者（如 [@JingYiJun](https://github.com/JingYiJun)）持续跟进平台变化，相关 PR 通过测试和基础 review 后可按快速通道合入。
+- **大范围语义调整先提 [Issue](https://github.com/realZillionX/InspireSkill/issues)。** 平台语义变化快（端点下线 / body schema 改名 / 权限矩阵重排），涉及工作流重写、配置边界、调度策略或多命令联动的改动，先用 Issue 描述问题场景，**附上 `inspire --debug <cmd>` 的日志最好**（CLI 自动脱敏 token / cookie）。维护者会评估后纳入后续版本，通常几天内发新版。
 - **反向抓包的新发现**（某端点 404 了、某字段改名了、冒出一个前端在打但 CLI 没封装的路径）同样走 Issue；不用自己附 Playwright `storage_state` / JSONL，维护者会用 [`cli/scripts/reverse_capture/`](cli/scripts/reverse_capture/) 自己复现。
 
-这么安排的底层权衡：**这个 skill 的价值在于与上游保持零漂移的同步**，比起零散 PR 稳步合入，维护者按批次自己写更容易做到这点。你提的 Issue 是最高效的信号。
+这么安排的底层权衡：**这个 skill 的价值在于与上游保持零漂移的同步**。Issue 是最高效的问题信号，PR 是可落地 patch 的通道；能小步合并的就小步合并，需要统一调度的就先收敛语义再动手。
 
 ---
 
 ## 文档索引
 
-- [**SKILL.md**](SKILL.md) — Agent 看的主规约：认证链路、命令速查、HPC Slurm 语义、开发主流程三阶段。
+- [**SKILL.md**](SKILL.md) — Agent 看的主规约：硬约束、基础命令入口和按需加载索引。
 - [references/openapi.md](references/openapi.md) — `/openapi/v1` 公开合约（10 条端点：train_job / hpc_jobs / inference_servings 的 `create/detail/stop` + `cluster_nodes/list`；CLI 都已封装，`inference_servings` 由 `inspire serving` 暴露）。
 - [references/browser-api.md](references/browser-api.md) — `/api/v1` 前端 SSO API（列表 / 事件 / 模型注册表 / 部署管理 / 用户权限 / 配额 …… 观测性几乎全在这里，OpenAPI 上没有）。
+- [references/resources-and-paths.md](references/resources-and-paths.md) — 实时资源、规格三元组、共享盘作用域、存储池和项目路径。
+- [references/notebook.md](references/notebook.md) — Notebook 创建、SSH、远程执行、传文件和镜像固化。
+- [references/compute-workloads.md](references/compute-workloads.md) — GPU job、CPU HPC、Ray 的适用边界、调度语义和示例。
+- [references/workflows.md](references/workflows.md) — CPU 准备、数据处理、分布式训练三阶段项目流程。
 - [references/troubleshooting.md](references/troubleshooting.md) — SSH bootstrap / rtunnel / HPC 异常状态对照 / 镜像保存等排障 checklist。
 - [references/less-used-commands.md](references/less-used-commands.md) — 不在主速查表里但 CLI 已封装的命令：`serving` / `model` / `project detail|owners` / `user quota|api-keys`。
 - [`cli/`](cli/) — CLI 源码；入口 `cli/inspire/cli/main.py`。
