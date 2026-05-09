@@ -30,11 +30,12 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 
 ## 文档收录规则
 
-本文档只收录已经闭合的 Browser API 合同：当前仓库必须有 wrapper、底层 helper 或用户命令引用，请求体、主要响应字段和 Referer 来源必须能从当前代码、测试、live smoke、前端抓包或 SPA bundle 中对齐。只观察到路径存在、字段不完整或 destructive 语义没有验证的内容，不进入端点清单。
+本文档只收录已经闭合或行为边界已经明确的 Browser API 合同：请求体、主要响应字段、Referer 来源、权限限制和 destructive 语义必须能从当前代码、测试、live smoke、前端抓包或 SPA bundle 中对齐。只观察到路径存在、字段不完整或 destructive 语义没有验证的内容，不进入端点清单。
 
 读表规则：
 
-- `CLI 引用` 列必须指向当前仓库中的 wrapper、helper 或用户命令；没有当前引用就不列。
+- `CLI 引用` 列优先指向当前仓库中的 wrapper、helper 或用户命令；尚未封装但合同已经用 live probe / Chrome 抓包闭合的端点，可以标为 `未封装`，但必须写明已验证的请求体、响应形状和不封装原因。
+- 受限端点可以进入清单，但只能写已验证行为。例如普通用户固定返回 `403 user is not system admin`，就标为 `受限`，不能推导 admin 成功响应。
 - 新增或修改 Browser API wrapper 前，先用 Chrome DevTools、reverse capture、`inspire --debug` 或受控 live smoke 取得完整合同，再同时更新 wrapper、测试、本文档和 [`cli/scripts/reverse_capture/known_endpoints.py`](../../cli/scripts/reverse_capture/known_endpoints.py)。
 - create / delete / stop / save / publish 等 destructive 操作必须有受控 live smoke 或等价前端 bundle payload 证据，不能由只读抓包推导。
 
@@ -51,12 +52,18 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | `GET` | `{prefix}/user/permissions/{workspace_id}` | **每页都打**的权限矩阵（返回 `{permissions: ["job.notebook.create", ...]}`，平铺权限码；历史上是 dict 形态，CLI 兼容两种）。前端按它渲染按钮灰化 | `browser_api.users.get_user_permissions`；`inspire user permissions` |
 | `GET` | `{prefix}/user/my-api-key/list` | 当前用户的 API Key 列表 metadata（值只在创建时返回） | `browser_api.users.list_user_api_keys`；`inspire user api-keys` |
 | `GET` | `{prefix}/user/quota` | 用户配额详情 | `browser_api.users.get_user_quota`；`inspire user quota` |
+| `POST` | `{prefix}/ssh/list` | 当前用户 SSH 公钥列表。body: `{page, page_size}`；返回 `{list, total}`，单条含 `id` / `ssh_id`、`name`、`fingerprint` 等。2026-05-09 Chrome 页面和 live probe 对齐 | `browser_api.users.list_user_ssh_keys`；`inspire user ssh-keys list` |
+| `POST` | `{prefix}/ssh/create` | 添加 SSH 公钥。body: `{name, content}`；`content` 是网页表单字段，`public_key` / `key` / `ssh_key` 都被 proto 拒绝。后端实测不校验 key 内容格式，所以 CLI 必须先做 OpenSSH 公钥格式校验 | `browser_api.users.create_user_ssh_key`；`inspire user ssh-keys add` |
+| `DELETE` | `{prefix}/ssh/{ssh_id}` | 删除 SSH 公钥。空 body；`POST /ssh/delete` 404。2026-05-09 受控 live smoke 创建并删除临时 key，返回 `code:0` | `browser_api.users.delete_user_ssh_key`；`inspire user ssh-keys delete` |
+| `POST` | `{prefix}/user/list` | 管理员用户列表。普通账号用 `{}`、分页 body 或 filter body 均返回 `403` / `code:100004` / `user is not system admin`；不能作为普通 CLI 的用户选择来源 | 受限；不封装为默认 CLI |
 
 ### 项目
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
 | `POST` | `{prefix}/project/list` | 列项目 + 剩余预算 + 优先级（实测接受带 `filter` 的 body，**不是完全空 body**；直接传 `{workspace_id:...}` 会被 proto 拒） | `browser_api.projects.list_projects`；`inspire project list` |
+| `POST` | `{prefix}/project/list_v2` | 当前前端表单通用项目下拉。body 实测两种：`{page:1,page_size:-1,filter:{workspace_id,check_admin:true}}` 和 `{page:1,page_size:-1,filter:{workspace_id}}`；返回 `{items,total}` | 未封装；Chrome reverse capture（2026-05-09）确认，现有 CLI 仍用 `/project/list` |
+| `POST` | `{prefix}/project/list_for_page` | 项目管理页分页列表。body: `{page:1,page_size:10,filter:{}}`；返回 `{items,total}`，项目条目包含预算、维护者、`space_list` 等完整管理视图字段 | 未封装；Chrome reverse capture（2026-05-09）确认 |
 | `GET` | `{prefix}/project/{project_id}` | 项目详情（预算 / 子项目 / 创建人 / 优先级） | `browser_api.projects.get_project_detail`；`inspire project detail` |
 | `GET` | `{prefix}/project/owners` | 项目 owner 清单（建任务时的负责人下拉） | `browser_api.projects.list_project_owners`；`inspire project owners` |
 
@@ -68,6 +75,7 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | `POST` | `{prefix}/notebook/operate` | **只启停，不删除**。body 字段是 `operation`，enum 实测只认 `START` / `STOP`——`DELETE` / `REMOVE` / `DESTROY` / `TERMINATE` / `KILL` / `ARCHIVE` 等 proto 一律拒绝（`code:100002 invalid value for enum field operation`）。删除不走这条，走下一行的 REST DELETE。 | `browser_api.notebooks.start_notebook` / `stop_notebook`；`inspire notebook start/stop` |
 | `DELETE` | `{prefix}/notebook/{id}` | 永久删 notebook 条目（REST 风格，与 `DELETE /image/{id}` 同构）。空 body。2026-04-21 实测返回 `code:0 success`。destructive——UI 里的条目也一并消失。 | `browser_api.notebooks.delete_notebook`；`inspire notebook delete` |
 | `POST` | `{prefix}/notebook/list` | 列 notebook。body 含 `workspace_id / page / page_size / filter_by:{keyword, user_id[], logic_compute_group_id[], status[], mirror_url[]} / order_by` | `notebook_lookup._list_notebooks_for_workspace`；notebook name resolver |
+| `POST` | `{prefix}/notebook/users` | notebook 页面用户筛选下拉。body: `{workspace_id}`；返回 `{list,total}`，单条为用户 metadata | 未封装；Chrome reverse capture（2026-05-09）确认，CLI 当前用当前用户详情或 notebook 列表字段解析 |
 | `GET` | `{prefix}/notebook/{id}` | notebook 详情（状态 / 镜像 / 资源） | `browser_api.notebooks.get_notebook_detail`；`inspire notebook status` |
 | `GET` | `{prefix}/notebook/schedule/{workspace_id}` | notebook schedule 配置；UI 使用 path-param 形态，CLI helper 先试这条 | `browser_api.notebooks.get_notebook_schedule`；`inspire init --discover` |
 | `GET` | `{prefix}/notebook/schedule?workspace_id={workspace_id}` | notebook schedule query-param fallback；用于兼容旧部署 | `browser_api.notebooks.get_notebook_schedule` fallback |
@@ -115,6 +123,8 @@ OpenAPI 这侧只有 `train_job/{create,detail,stop}`。**`list` 和事件都只
 | `DELETE` | `{prefix}/hpc_jobs/{id}` | 永久删 HPC 任务条目（REST 风格，与 `DELETE /notebook/{id}` 同构；destructive；**OpenAPI 无对应端点**）。空 body。2026-04-21 实测返回 `code:0 success`。注意：`POST /hpc_jobs/delete` 返 404——前端就是走 REST DELETE。 | `browser_api.hpc_jobs.delete_hpc_job`；`inspire hpc delete` |
 | `GET` | `{prefix}/hpc_jobs/{job_id}` | HPC 任务详情（RESTful 路径；**注意**：不是 `hpc_jobs/detail` + body，那是 OpenAPI 的形态） | `hpc_metrics.get_hpc_metrics` 取 `logic_compute_group_id` |
 | `POST` | `{prefix}/hpc_jobs/events/list` | **HPC job-level 事件**。body: `{pageNum:-1, pageSize:200, filter:{object_ids:[<job-id>], object_type:"HPC_JOB"}, sorter:[{field:"last_timestamp", sort:"ascend"}]}`。注意顶层 camelCase（`pageNum`/`pageSize`），filter 内 snake_case。返回字段含 `reason`/`message`/`from`/`first_timestamp`/`last_timestamp`/`event_timestamp`/`age`/`object_id`/`object_type`；**不含 `type`**（区别于 train_job 事件）。**实测 `object_type:"instance"` 对 HPC 所有 pod 种类都返回空**——平台没暴露 HPC per-pod 事件，CLI 也没给这条路。 | `browser_api.hpc_jobs.list_hpc_job_events`；`inspire hpc events <name>`（带本地缓存） |
+| `POST` | `{prefix}/hpc_jobs/instances/list` | HPC pod / component 实例列表。body: `{jobId, page_num, page_size}`；返回 `{items,total}`，单条含 `component`、`name`、`node`、`status`、`created_at`、`started_at`、`finished_at`、`running_time_ms` | 未封装；2026-05-09 用历史 `SUCCEEDED` HPC job live probe 确认 |
+| `POST` | `{prefix}/logs/hpc` | HPC 聚合日志。body: `{page_size, filter:{podNames:[...], start_timestamp_ms:"...", end_timestamp_ms:"..."}}`；时间戳同 train logs 用字符串 epoch-ms。不要传 `sorter:[{field:"@timestamp"...}]`，实测返回 `code:1600003`，消息为日志排序字段不合法 | 未封装；2026-05-09 用真实 HPC 实例名 live probe 确认 |
 
 ### Ray 任务（弹性计算）
 
@@ -240,7 +250,10 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
+| `POST` | `{prefix}/workspace/list` | workspace 管理列表。普通账号实测 `{}`、`{page,page_size}`、`{filter:{}}` 都返回 `code:0` 但 `items:[]`；`page_num` 或 `filter.keyword` 会被 proto 拒绝。普通 CLI 不用它枚举 workspace，仍以 `/user/routes/{workspace_id}` 和 project `space_list` 为准 | 受限/低信息量；不作为 CLI workspace source |
 | `POST` | `{prefix}/logic_compute_groups/list` | 列 workspace 下所有 logic compute groups（带 GPU 型号 / 计算组） | `browser_api.availability.list_compute_groups` |
+| `GET` | `{prefix}/logic_compute_groups/{logic_compute_group_id}` | logic compute group 静态详情；路径必须是 `lcg-...`，传物理 `cg-...` 会返回 `code:100002`。返回 `compute_group_id/name`、`gpu_type_stats`、`storage_disks`、`support_job_type_list` 等 | 未封装；2026-05-09 live probe 确认 |
+| `POST` | `{prefix}/compute_groups/list` | 物理 compute group 列表。body 接受 `{}`、`{filter:{workspace_id}}`、`{page_num,page_size,filter:{workspace_id}}`；顶层 `{workspace_id}` 和 `page` 字段会被 proto 拒绝。返回 `{compute_groups,total}` | 未封装；2026-05-09 live probe 确认 |
 | `POST` | `{prefix}/compute_resources/cluster_basic_info` | 当前 workspace 的 compute group 基础信息；body: `{workspace_id, filter:{workspace_id}}` | `browser_api.availability.cluster_basic_info` |
 | `GET` | `{prefix}/compute_resources/cluster_basic_info?workspace_id={workspace_id}` | `cluster_basic_info` 的 GET fallback | `browser_api.availability.cluster_basic_info` fallback |
 | `POST` | `{prefix}/cluster_basic_info` | 旧部署 fallback，body 同 `compute_resources/cluster_basic_info` | `browser_api.availability.cluster_basic_info` fallback |
@@ -249,6 +262,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 | `POST` | `{prefix}/compute_resources/node_dimension/list` | `list_node_dimension` 的 POST fallback，body 同上 | `browser_api.availability.list_node_dimension` fallback |
 | `GET` | `{prefix}/compute_resources/node_specs/logic_compute_groups/{group_id}` | `list_node_dimension` 的 GET fallback；也被 `platform.web.session.workspace.fetch_node_specs` 使用 | `browser_api.availability.list_node_dimension` fallback；`fetch_node_specs` |
 | `POST` | `{prefix}/cluster_nodes/list` | 整节点空余 | `browser_api.availability.get_full_free_node_counts`；`inspire resources nodes` |
+| `GET` | `{prefix}/cluster_nodes/workspace/{workspace_id}` | workspace 维度节点状态摘要。返回 `data.backup`、`data.fault`、`data.nodes[]` | 未封装；Chrome reverse capture（2026-05-09）确认 |
 
 > **注**：`cluster_nodes/list` 在 Browser API 和 OpenAPI 两边都存在，且字段一致 —— 但 Browser API 的返回更新得更即时，CLI 的 `inspire resources nodes` 默认走 Browser API。
 
