@@ -24,7 +24,7 @@
 
 - 直接调用 `inspire` 命令查实时资源、开 notebook、提 HPC 任务、拉日志
 - 把 Web UI 上所有操作都变成**可复现、可串联、可自动化**的命令链
-- 从 SKILL.md 读到完整的调度约束、资源申请原则、排障 checklist，不需要你在对话里反复解释平台语义
+- 从 SKILL.md 按需加载对应使用手册，理解调度语义、资源申请原则和排障 checklist，不需要你在对话里反复解释平台语义
 
 目标是让你的 Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode **成为推进科研项目的唯一入口**，不用再在浏览器里手动点。
 
@@ -58,7 +58,7 @@
 | **License / 分发** | Proprietary, members-only · 源码渠道 | 无 LICENSE · 源码渠道 | **MIT · PyPI + `curl \| install.sh`** |
 | **不联网 SSH bootstrap** | 五路 fallback，需要用户预配 `[ssh].rtunnel_bin` / `sshd_deb_dir` 或容器有公网 | 无 SSH/tunnel 抽象 | **零配置**，kit 在 `/inspire/hdd/global_public/` 上，所有用户共享 |
 | **平台 API 覆盖** | 10 个 endpoint | 13 个 endpoint | **31 个 endpoint** |
-| **事件 / 生命周期 / GPU 利用率查询** | 无 | 无 | **5 类 events + 4 类资源 metrics + run_index 生命周期** |
+| **事件 / 生命周期 / GPU 利用率查询** | 无 | 无 | **5 类 events + notebook/job/hpc/serving metrics + run_index 生命周期** |
 | **HPC / Ray / Serving / Model** | 仅有部分 job + notebook | 仅 HPC（单层）+ job | **HPC 两层模型 + Ray 弹性 + Serving + Model** 全覆盖 |
 | **多账号** | `[accounts."<user>"]` 合并层 | 单账号 | 一账号一独立目录，`~/.inspire/current` 切换 |
 | **Agent 接入** | 无 | `qzcli-mcp`（1 家 harness） | Skill 格式覆盖 5 家 harness |
@@ -134,11 +134,11 @@ inspire resources list --all --include-cpu
 <tr>
   <td>
     <h4>🗂 镜像管理</h4>
-    <code>image save / register / list / set-default</code>，默认镜像自动写回项目 <code>.inspire/config.toml</code>；<code>hpc create --image-type</code> 明确可见性。
+    <code>image list / detail / save / register / set-default / set-visibility / delete</code>，默认镜像自动写回项目 <code>.inspire/config.toml</code>；<code>hpc create --image-type</code> 明确可见性。
   </td>
   <td>
     <h4>🛰 模型部署 （Serving）</h4>
-    <code>inspire serving list / status / stop / configs</code> —— 观测 + 止损分层：<code>list</code> / <code>configs</code> 走 Browser API，<code>status</code> / <code>stop</code> 走 OpenAPI，和 <code>job</code> / <code>hpc</code> 同构。
+    <code>inspire serving list / status / stop / configs / metrics</code> —— 观测 + 止损分层：<code>list</code> / <code>configs</code> 走 Browser API，<code>status</code> / <code>stop</code> 走 OpenAPI，和 <code>job</code> / <code>hpc</code> 同构。
   </td>
 </tr>
 <tr>
@@ -183,8 +183,8 @@ inspire resources list --all --include-cpu
 
 SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `分布式训练空间` 下的 GPUB / GPUA。如果你的主战场不在这儿（比如启智的国产卡 workspace `CI-情境智能-国产卡` / `CI-情境智能-国产卡-ssd3`，或小组自己划走的专属资源开发空间），两条口子做定制：
 
-1. **项目级（推荐）**：改仓库根的 `INSPIRE.md` —— `Path Conventions` 换 remote workspace 路径，`Existing Notebooks` / `Ongoing Jobs` 里显式写国产卡机型和任务。`INSPIRE.md` 属于你的 repo，不会被 `inspire update` 覆写，也方便跟组内协作。SKILL.md §4 "项目上下文" 说明了推荐字段。
-2. **Harness 级**：直接编辑 `~/.claude/skills/inspire/SKILL.md`（Codex / Gemini / OpenClaw / OpenCode 同理），改资源申请段落、默认镜像、常用 workspace 名。注意：`inspire update` **默认会覆盖 SKILL.md**；维护了本地改动后用 `inspire update --cli-only` 只升级 CLI 不动 skill 文件，想合并上游变更时再手动 diff。
+1. **项目级（推荐）**：改仓库根的 `INSPIRE.md` —— `Path Conventions` 换 remote workspace 路径，`Existing Notebooks` / `Ongoing Jobs` 里显式写国产卡机型和任务。`INSPIRE.md` 属于你的 repo，不会被 `inspire update` 覆写，也方便跟组内协作。`SKILL.md` 的“项目上下文”说明了推荐字段。
+2. **Harness 级**：直接编辑 `~/.claude/skills/inspire/SKILL.md` 和同目录 `references/`（Codex / Gemini / OpenClaw / OpenCode 同理），改按需加载入口、默认镜像、常用 workspace 名或对应使用手册。注意：`inspire update` **默认会覆盖 SKILL.md 和 references/**；维护了本地改动后用 `inspire update --cli-only` 只升级 CLI 不动 skill 文件，想合并上游变更时再手动 diff。
 
 ---
 
@@ -192,7 +192,7 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 **启智平台的调度语义、资源组划分、镜像可用性会频繁变化。** 一旦平台侧改了而 Skill / CLI 没跟进，Agent 就会按失效的路径执行，产生错误结果。
 
-维护者 [@realZillionX](https://github.com/realZillionX) 会**高频率、持续**跟进上游变更。每次发版后,任意 `inspire <subcommand>` 都会在 stderr 提醒一行,跑 `inspire update` 即升(用法见上面 [更新](#更新) 段)。
+维护者 [@realZillionX](https://github.com/realZillionX) 会**高频率、持续**跟进上游变更。每次发版后，任意 `inspire <subcommand>` 都会在 stderr 提醒一行，跑 `inspire update` 即升（用法见上面 [更新](#更新) 段）。
 
 平台侧行为突变又未及时 patch 时，在 [issue tracker](https://github.com/realZillionX/InspireSkill/issues) 开一条，附 `inspire --debug <cmd>` 的 trace（CLI 会自动脱敏 token / cookie / proxy secrets）。**反馈流程的更多细节见下方"开发与贡献"一节。**
 
@@ -203,7 +203,7 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 项目由 [@realZillionX](https://github.com/realZillionX) 维护，节奏与启智平台的接口 / 调度语义紧密绑定。为了让上游变更能被**最快、最一致地**消化进 CLI + SKILL.md + `references/`，贡献入口按变更风险分层：
 
-- **欢迎小而清楚的 PR。** 文档修正、SKILL.md 规则补丁、端点失效修复、可复现的小型 CLI bugfix 都可以直接提 PR；长期协作者（如 [@JingYiJun](https://github.com/JingYiJun)）持续跟进平台变化，相关 PR 通过测试和基础 review 后可按快速通道合入。
+- **欢迎小而清楚的 PR。** 文档修正、使用手册补丁、端点失效修复、可复现的小型 CLI bugfix 都可以直接提 PR；长期协作者（如 [@JingYiJun](https://github.com/JingYiJun)）持续跟进平台变化，相关 PR 通过测试和基础 review 后可按快速通道合入。
 - **大范围语义调整先提 [Issue](https://github.com/realZillionX/InspireSkill/issues)。** 平台语义变化快（端点下线 / body schema 改名 / 权限矩阵重排），涉及工作流重写、配置边界、调度策略或多命令联动的改动，先用 Issue 描述问题场景，**附上 `inspire --debug <cmd>` 的日志最好**（CLI 自动脱敏 token / cookie）。维护者会评估后纳入后续版本，通常几天内发新版。
 - **反向抓包的新发现**（某端点 404 了、某字段改名了、冒出一个前端在打但 CLI 没封装的路径）同样走 Issue；不用自己附 Playwright `storage_state` / JSONL，维护者会用 [`cli/scripts/reverse_capture/`](cli/scripts/reverse_capture/) 自己复现。
 
@@ -213,12 +213,12 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 ## 文档索引
 
-- [**SKILL.md**](SKILL.md) — Agent 看的主规约：硬约束、基础命令入口和按需加载索引。
+- [**SKILL.md**](SKILL.md) — 日常使用入口：CLI help 查询方式、按需加载索引和项目上下文字段。
 - [references/setup/install-and-config.md](references/setup/install-and-config.md) — 安装、更新、账号初始化和项目初始化。
-- [references/dev/openapi.md](references/dev/openapi.md) — `/openapi/v1` 公开合约（10 条业务端点：train_job / hpc_jobs / inference_servings 的 `create/detail/stop` + `cluster_nodes/list`；CLI 暴露 job / hpc 的提交与生命周期、serving 的观测与停止，serving create 仅在 OpenAPI helper 层封装）。
-- [references/dev/browser-api.md](references/dev/browser-api.md) — `/api/v1` 前端 SSO API（列表 / 事件 / 模型注册表 / 部署管理 / 用户权限 / 配额 …… 观测性几乎全在这里，OpenAPI 上没有）。
+- [references/dev/openapi.md](references/dev/openapi.md) — 开发者手册：`/openapi/v1` 公开合约（10 条业务端点：train_job / hpc_jobs / inference_servings 的 `create/detail/stop` + `cluster_nodes/list`；CLI 暴露 job / hpc 的提交与生命周期、serving 的观测与停止，serving create 仅在 OpenAPI helper 层封装）。
+- [references/dev/browser-api.md](references/dev/browser-api.md) — 开发者手册：`/api/v1` 前端 SSO API（列表 / 事件 / 模型注册表 / 部署管理 / 用户权限 / 配额 …… 观测性几乎全在这里，OpenAPI 上没有）。
 - [references/resources-and-paths.md](references/resources-and-paths.md) — 实时资源、规格三元组、共享盘作用域、存储池和项目路径。
-- [references/notebook.md](references/notebook.md) — Notebook 创建、SSH、远程执行、传文件和镜像固化。
+- [references/notebook.md](references/notebook.md) — Notebook 创建、SSH、远程执行、传文件、端口暴露和基底环境准备。
 - [references/compute-workloads.md](references/compute-workloads.md) — GPU job、CPU HPC、Ray、serving 的适用边界、调度语义和示例。
 - [references/workflows.md](references/workflows.md) — CPU 准备、数据处理、分布式训练三阶段项目流程。
 - [`cli/`](cli/) — CLI 源码；入口 `cli/inspire/cli/main.py`。
