@@ -2,7 +2,7 @@
 
 > **文档类型**：开发者手册。仅用于维护 InspireSkill CLI 封装、排查 Browser API 变更或对照平台前端流量；日常平台使用不要加载本文档。
 >
-> **状态**：非官方、无公开合约、平台侧可随时变更。本文档基于 InspireSkill CLI 侧 [`cli/inspire/platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) 的反向使用整理，是当前 `<platform-host>` 前端仍在打的那套路径。任何变动以 `inspire --debug <cmd>` 观察到的实际流量为准。
+> **状态**：非官方、无公开合约、平台侧可随时变更。本文档基于 InspireSkill CLI 侧 [`cli/inspire/platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) 的封装、受控 live smoke、前端抓包和 SPA bundle 检查整理。任何变动以当前前端真实请求和 `inspire --debug <cmd>` 观察到的实际流量为准。
 
 ## 为什么同时存在 Browser API 和 OpenAPI？
 
@@ -28,9 +28,35 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 - 需要代理。`INSPIRE_PLAYWRIGHT_PROXY` 对 Keycloak 登录生效，`INSPIRE_REQUESTS_HTTP(S)_PROXY` 对后续 XHR 生效。
 - Base URL 从 `[api].base_url` 读（默认 `https://<platform-host>`）；前缀从 `[api].browser_api_prefix` 读（默认 `/api/v1`），可被 `INSPIRE_BROWSER_API_PREFIX` 覆盖。
 
+## 文档闭环规则
+
+本文档不是“看到过的所有 URL 堆表”。每个 Browser API 条目必须能被归入一个明确状态，避免把猜测当成实现合同。
+
+| 状态 | 含义 | 可以据此做什么 |
+| --- | --- | --- |
+| **CLI 闭环** | 已有 wrapper / CLI 入口，body 和主要响应字段写清楚，并有单元测试、live smoke 或真实使用记录支撑 | 可以作为 CLI 行为合同维护 |
+| **前端实测** | 从当前页面抓包或 bundle 读到，路径和 body 有证据，但 CLI 还未封装 | 可以作为新增 wrapper 的起点；实现前仍要做最小 live 验证 |
+| **候选 / 未解** | 只知道路径存在，或 body / enum / destructive 语义不完整 | 只能作为调研线索，不能直接据此写命令 |
+| **退役** | 平台已 404 或前端不再调用，保留是为了防回归和解释历史迁移 | 不能新增依赖；发现复活时重新验证 |
+
+读表规则：
+
+- `CLI 引用` 列有 `browser_api.*` 或 `inspire ...` 的，才算 CLI 侧闭环。
+- `CLI 引用` 为 `——`、`暂未封装` 或正文标明“未解”的，只代表前端观察或候选信息，不代表可直接调用。
+- destructive 端点（create / delete / stop / save / publish）不能靠 read-only reverse capture 证明完整合同；必须有受控 live smoke、bundle payload 或现有 CLI 测试补足。
+- 新增或修改 Browser API wrapper 时，同时更新本文档、[`cli/scripts/reverse_capture/known_endpoints.py`](../../cli/scripts/reverse_capture/known_endpoints.py) 和相关测试。三者不一致时，以当前前端真实请求为准。
+
+当前已知不闭合面：
+
+- 模型仓库只闭合 `list/status/versions/register`。追加版本、删除、编辑元数据、发布模型广场仍是页面功能，不能从本文档推导 CLI 合同。
+- 模型部署只闭合“自定义部署”的 create / list / status / stop / delete。LLM 一键部署、模型广场来源部署、更新部署配置仍需单独实测。
+- `POST {prefix}/compute_groups/list` 只确认路径存在，body schema 未闭合；资源查询不要使用它，继续用 `logic_compute_groups/list` 和 `resource_prices/logic_compute_groups/`。
+- SSH key 管理只记录到入口路径，`ssh/create` body 未解，CLI 不封装。
+- Ray 聚合日志路径已观察到，但 CLI 暂未封装；当前诊断面仍是 `ray events` / `ray status` / 实例视图。
+
 ## 端点清单
 
-下面列出 CLI 当前在使用的 Browser API 端点，按域分组。`{prefix}` 默认 `/api/v1`。
+下面按域列出 Browser API 端点。表格同时包含 CLI 闭环端点、前端实测但未封装端点，以及少量候选 / 退役说明。`{prefix}` 默认 `/api/v1`。
 
 ### 用户 / 权限
 
@@ -71,6 +97,8 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | `POST` | `{prefix}/notebook/users` | 当前 workspace 里用过 notebook 的用户（共用配额时判谁占着；与 `train_job/users` 对称） | —— |
 | `GET` | `{prefix}/notebook/{id}` | notebook 详情（状态 / 镜像 / 资源） | `browser_api.notebooks.get_notebook_detail`；`inspire notebook status` |
 | `GET` | `{prefix}/notebook/status?notebook_id={id}` | 轻量状态探查（只返回状态字段） | —— |
+| `GET` | `{prefix}/notebook/schedule/{workspace_id}` | notebook schedule 配置；UI 使用 path-param 形态，CLI helper 先试这条 | `browser_api.notebooks.get_notebook_schedule`；`inspire init --discover` |
+| `GET` | `{prefix}/notebook/schedule?workspace_id={workspace_id}` | notebook schedule query-param fallback；用于兼容旧部署 | `browser_api.notebooks.get_notebook_schedule` fallback |
 | `POST` | `{prefix}/notebook/events` | notebook 级生命周期时间轴（调度 → 镜像拉取 → 启动 → 停止 / 保存 / 推送）。body: `{notebook_id, page, page_size}`，返回 `{list, total}`。**注意事件结构和 train/HPC 不同**：只有 `content` 字段装文本 + `created_at` 时间戳，没有 K8s 原生的 `type`/`reason`/`from`。CLI 的 `list_notebook_events` wrapper 会把 `content` 同步到 `message`、把 `created_at` 同步到 `last_timestamp` 方便共用 `cli.utils.events` 渲染器 | `browser_api.notebooks.list_notebook_events`；`inspire notebook events` |
 | `POST` | `{prefix}/lifecycle/list` | notebook 生命周期状态转换记录。body: `{notebook_id, page, page_size, start_time, end_time}`。**实测在 2026-04 的平台上对普通 notebook 经常返回 `{list:[], total:0}`** —— 网页的"生命周期"tab 实际是靠 `/run_index/list` 画的，这个端点只为未来可能恢复的用法保留 | `browser_api.notebooks.list_notebook_lifecycle`（thin wrapper） |
 | `POST` | `{prefix}/run_index/list` | notebook 运行次数 / 每次运行的起止时间（body: `{notebook_id}`，返回 `{list:[{index, start_time, end_time}], total}`；当前正在运行的 `end_time=""`）—— 网页"生命周期"tab 就是用这个端点拼每行"第 N 次运行 / 时长"的 | `browser_api.notebooks.list_notebook_runs`；`inspire notebook lifecycle` |
@@ -89,7 +117,7 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | `POST` | `{prefix}/image/create` | 注册外部镜像地址 | `browser_api.images.create_image`；`inspire image register` |
 | `POST` | `{prefix}/mirror/save` | 把运行中的 notebook 存成私有镜像 | `browser_api.images.save_notebook_as_image`；`inspire image save` |
 | `DELETE` | `{prefix}/image/{image_id}` | 删镜像 | `browser_api.images.delete_image` |
-| `POST` | `{prefix}/image/update` | 更新镜像元数据（描述 / 可见性等）。**body 字段名未解出** —— 直接 `{image_id:...}` 会被 proto 拒，需以 UI 实际请求为准 | —— |
+| `POST` | `{prefix}/image/update` | 更新镜像元数据。body 使用 `{id, visibility?, description?}`，**不是** `{image_id}`；`image_id` 会被 proto 拒。常用于 notebook save 后改公开性 | `browser_api.images.update_image`；`inspire image save` 的 follow-up |
 
 ### 训练任务 (Train Job)
 
@@ -245,6 +273,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 | --- | --- | --- | --- |
 | `POST` | `{prefix}/logic_compute_groups/list` | 列 workspace 下所有 logic compute groups（带 GPU 型号 / 计算组） | `browser_api.availability.list_compute_groups` |
 | `GET` | `{prefix}/compute_resources/logic_compute_groups/{group_id}` | 某个 compute group 的实时可用量 | `browser_api.availability.get_accurate_resource_availability`；`inspire resources list` 的底层 |
+| `POST` | `{prefix}/compute_groups/list` | 候选旧资源接口；实测对 `{workspace_id}` body 返回 400，body schema 未闭合 | 候选 / 未解，不用于 CLI |
 | `POST` | `{prefix}/cluster_nodes/list` | 整节点空余 | `browser_api.availability.get_full_free_node_counts`；`inspire resources nodes` |
 | `GET` | `{prefix}/cluster_nodes/workspace/{workspace_id}` | 按 workspace 维度的节点清单（带 `backup / fault / nodes[]`）。前端训练 / HPC list 页顶部的资源概览卡用它 | —— |
 | `GET` | `{prefix}/logic_compute_groups/{group_id}` | **RESTful 版 compute group 详情**，返回 `{abnormal_node_count, compute_group_id, compute_group_name, gpu_type_stats[], logic_resources, node_count, ...}`。与上面 `/compute_resources/logic_compute_groups/{id}` 不同：这条偏静态描述，那条是实时可用量。**只接受 `lcg-` 前缀 ID**（`cg-` 前缀会 404） | —— |
@@ -253,7 +282,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 ### 模型 (Model)
 
-当前封装覆盖 `inspire model list/status/versions/register`。追加版本、删除、发布到模型广场等仍以平台页面为准。当前前端入口是 `/jobs/modelService?spaceId=<workspace_id>`。
+当前封装覆盖 `inspire model list/status/versions/register`。追加版本、删除、编辑元数据、发布到模型广场等仍以平台页面为准，不属于当前 CLI 合同。当前前端入口是 `/jobs/modelService?spaceId=<workspace_id>`。
 
 网页端注册表单已实测确认：模型名支持字母、数字、下划线、短横线和点，且必须以字母开头；模型存储位置必须是当前空间下的项目目录路径，否则后端会返回“模型源路径不存在或访问异常”。
 
@@ -269,9 +298,9 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 ### 模型部署 (Inference Servings)
 
-当前 `serving` CLI 以 `/jobs/modelDeployment?spaceId=<workspace_id>` 的 Browser API 为准，覆盖 `create/list/status/stop/delete/configs/metrics`。旧 OpenAPI 仍保留在 `platform.openapi.inference_servings` 作为历史 helper，但它的 `image_type + spec_id + image URL` payload 与当前网页创建表单不同，不能作为 CLI create 的事实来源。
+当前 `serving` CLI 以 `/jobs/modelDeployment?spaceId=<workspace_id>` 的 Browser API 为准，覆盖自定义部署的 `create/list/status/stop/delete/configs/metrics`。旧 OpenAPI 仍保留在 `platform.openapi.inference_servings` 作为历史 helper，但它的 `image_type + spec_id + image URL` payload 与当前网页创建表单不同，不能作为 CLI create 的事实来源。
 
-网页端部署表单已实测确认：当前入口展示“自定义部署”和“LLM 大语言模型部署”；自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`resources specs --usage serving` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。
+网页端部署表单已实测确认：当前入口展示“自定义部署”和“LLM 大语言模型部署”；自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`resources specs --usage serving` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。LLM 一键部署与模型广场来源部署尚未闭合，不能套用自定义部署 payload。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
@@ -292,7 +321,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 | --- | --- | --- | --- |
 | `POST` | `{prefix}/ssh/list` | 已添加的 SSH key 列表。body: `{page, page_size}` | —— |
 | `GET` | `{prefix}/ssh/keys` / `{prefix}/ssh/my_keys` / `{prefix}/ssh/public_keys` | 同义的三个 GET 查询入口（实测都返回 `数据库错误, 请联系管理员` —— 后端似乎在调整中） | —— |
-| `POST` | `{prefix}/ssh/create` | 添加 SSH key。body 字段名未解出 | —— |
+| `POST` | `{prefix}/ssh/create` | 添加 SSH key。body 字段名未解出 | 候选 / 未解，不用于 CLI |
 
 ### Jupyter / 终端代理
 
@@ -308,7 +337,7 @@ Browser API 还代理 Jupyter Lab 和 WebSocket 终端，用来 bootstrap SSH / 
 
 1. **`inspire --debug <cmd>`** —— CLI 会把脱敏过的 HTTP 流量写进 `~/.cache/inspire-skill/logs/`，含完整 URL / method / 响应摘要。
 2. **浏览器 DevTools** —— 在 `<platform-host>` 里打开 Network 面板，Filter `api/v1`。前端打哪些请求一目了然；一般是 POST + JSON body。
-3. **Playwright 网络抓包脚本** —— 想系统性扫一遍所有端点时用。思路：加载 `~/.cache/inspire-skill/web_session-*.json` 里的 `storage_state` → 用 `page.on("request"/"response")` 装监听 → 程序化导航所有已知前端路由 → 对每个列表页点第一行（进 detail）、开 `+ 新建` 弹窗（**别点"提交"**，`Esc` 关闭）→ 导出 JSONL 做 diff。上面这张表的很多行（notebook/list、notebook/events、lifecycle/list、model/*、inference_servings/*、SSH、user/permissions 等）都是这样反向挖出来的。
+3. **Playwright 网络抓包脚本** —— 想系统性扫一遍只读端点时用。思路：加载 `~/.cache/inspire-skill/web_session-*.json` 里的 `storage_state` → 用 `page.on("request"/"response")` 装监听 → 程序化导航所有已知前端路由 → 对每个列表页点第一行（进 detail）、开 `+ 新建` 弹窗（**别点"提交"**，`Esc` 关闭）→ 导出 JSONL 做 diff。上面这张表的很多行（notebook/list、notebook/events、lifecycle/list、model/*、inference_servings/*、SSH、user/permissions 等）都是这样反向挖出来的。create / delete / stop / save 类 destructive 合同必须另做受控 live smoke。
 
 ## 稳定性 & 注意事项
 
@@ -316,6 +345,7 @@ Browser API 还代理 Jupyter Lab 和 WebSocket 终端，用来 bootstrap SSH / 
 - **认证依赖 Playwright**。如果你的环境装不了 Chromium（headless 容器、严格沙盒），Browser API 这一整层就不能用；OpenAPI 那 10 条业务端点还能走。
 - **rate limit**。平台侧有 nginx/openresty 层的速率限制（实测 ≥3 req/s 就可能拿到 `429`）。CLI 里几个 list 类端点做了退避重试；你自己写脚本打 Browser API 时要放一点 sleep。
 - **Referer 要对**。每个端点在上面表格对应的 CLI 引用里都能找到它用的 Referer。如果自己 curl，别把 Referer 漏了或填成不相关的页面，会收到 400 / 401。
+- **闭环优先于覆盖面**。宁可把未知字段标成“候选 / 未解”，也不要为了表格完整写一个不可执行的 body。实现 CLI 前至少要有 wrapper 测试；涉及创建 / 删除 / 停止时还要有受控 live smoke 或 bundle payload 证据。
 - **同名路径、不同含义**。`{prefix}/image/list` 在 Browser API 里的 filter 语义（`source` / `visibility` / `source_list`）**比 OpenAPI 富得多**，不能互相直接替换请求体。
 - **Protobuf 字段校验严格**。后端在 APISIX 之后用 protobuf 做请求体校验。常见 400：`proto: (line 1:N): unknown field "..."` —— 说明字段名不对。排查办法：回去看前端真实请求的 body（DevTools 的 Payload 页），别凭感觉猜。比如 `train_job/list` 用 `page_num`（不是 `page`）、`instance_list` 混用 `jobId` + `page_num`、HPC 的 `hpc_jobs/list` body 里 **不能有 `filter_by`** 字段。
 - **workspace 切换不走 URL 参数**。前端的 workspace 实际存在 `localStorage.spaceId`，URL 上加 `?workspace_id=xxx` 不生效（会被忽略 → 回到 localStorage 里那个）。程序化切换要 `page.evaluate("localStorage.setItem('spaceId', ...)")` 然后 reload。
