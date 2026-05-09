@@ -1,5 +1,7 @@
-# Browser API（`<platform-host>` Web 前端用的 API）
+# 开发者手册：Browser API（`<platform-host>` Web 前端用的 API）
 
+> **文档类型**：开发者手册。仅用于维护 InspireSkill CLI 封装、排查 Browser API 变更或对照平台前端流量；日常平台使用不要加载本文档。
+>
 > **状态**：非官方、无公开合约、平台侧可随时变更。本文档基于 InspireSkill CLI 侧 [`cli/inspire/platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) 的反向使用整理，是当前 `<platform-host>` 前端仍在打的那套路径。任何变动以 `inspire --debug <cmd>` 观察到的实际流量为准。
 
 ## 为什么同时存在 Browser API 和 OpenAPI？
@@ -253,7 +255,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 **只读部分已封装**（`inspire model list/status/versions`）。创建 / 发版 / 删除平台侧留着但 CLI 不覆盖 —— 参数太多且 body 字段名与 UI 强绑定，目前只能走 `/modelLibrary` 页面。
 
-Agent 默认看人类输出；结构化输出只用于脚本。平台的 `list` 端点会把最新版本属性合入模型条目，而 `detail` 端点只返回模型主记录，所以 `is_vllm_compatible` 在 `list` 与 `status` 中可能不一致。要准确的版本属性，用 `inspire model versions <model-id>`。
+日常默认看人类输出；结构化输出只用于脚本。平台的 `list` 端点会把最新版本属性合入模型条目，而 `detail` 端点只返回模型主记录，所以 `is_vllm_compatible` 在 `list` 与 `status` 中可能不一致。要准确的版本属性，用 `inspire model versions <model-id>`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
