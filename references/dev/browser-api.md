@@ -10,12 +10,12 @@
 
 | 链路 | Prefix（默认） | 认证 | CLI 侧封装 | 对外承诺 |
 | --- | --- | --- | --- | --- |
-| **OpenAPI** | `/openapi/v1` | Bearer token (username/password → `/auth/token` 换得) | [`platform/openapi/`](../../cli/inspire/platform/openapi/) | 公开合约，**10 条业务端点**：train_job / hpc_jobs / inference_servings 的 `create / detail / stop` + `cluster_nodes/list` |
+| **OpenAPI** | `/openapi/v1` | Bearer token (username/password → `/auth/token` 换得) | [`platform/openapi/`](../../cli/inspire/platform/openapi/) | 公开合约，覆盖 train_job / hpc_jobs / inference_servings 的旧 `create / detail / stop` + `cluster_nodes/list`；serving CLI 以当前 Web UI Browser API 为准 |
 | **Browser API** | `/api/v1` | 前端 SSO session cookie（Keycloak），需要 `Referer` 指向对应页面 | [`platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) | 非公开，但**暴露得比 OpenAPI 全得多** —— 列任务 / 事件查询 / 镜像 CRUD / 资源价格 / 计算组可用量都走这里 |
 
 **经验法则**：
 
-- 能在 OpenAPI 上做的就走 OpenAPI（`job` / `hpc` 的 create / detail / stop；`inference_servings` 的 create / detail / stop 在 helper 层可用，其中 CLI 只暴露 `serving status/stop`）—— 稳、无头浏览器开销。`notebook status` 只走 Browser API。
+- 能在 OpenAPI 上做且与当前页面合同一致的才走 OpenAPI（`job` / `hpc` 的 create / detail / stop）。`inference_servings` 虽有旧 OpenAPI helper，但当前 `serving` CLI 按网页真实请求走 Browser API：`mirror_id`、`resource_spec_price`、RESTful detail、v2 stop/start Action。
 - **观测性接口**（列表 / 事件 / 可用量 / 预算 / 镜像管理）**只能走 Browser API**。CLI 里 `inspire job list` / `inspire hpc list` / `inspire project list` / `inspire image *` / `inspire resources *` 全部走 Browser API。
 - 探测 OpenAPI 是否存在某端点：CLI 会 404，这时回头看 Browser API 有没有。
 
@@ -233,7 +233,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
   - notebook → `GET /notebook/{id}` 的 `start_config.logic_compute_group_id`（顶层 `logic_compute_group.*` 字段平台侧留空）
   - train_job → `POST /train_job/detail` 的顶层 `data.logic_compute_group_id`
   - hpc → `GET /hpc_jobs/{id}` 的顶层 `data.logic_compute_group_id`
-  - serving → `GET /inference_servings/detail?inference_serving_id=<id>` 顶层
+  - serving → `GET /inference_servings/<id>` 顶层
   传空或 `cg-` 前缀（而非 `lcg-`）都会返 422。
 - **`interval_second` 限定 4 档**：`60 / 300 / 1800 / 3600`（对应 UI 的 1分/5分/30分/1小时）。其它值返回几乎空的序列。
 - **指标单位**：`*_usage_rate`（gpu / gpu_memory / cpu / memory）= 0-1 ratio；`disk_io_*` / `network_tcp_ip_io_*` = bytes/second。
@@ -253,28 +253,36 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 ### 模型 (Model)
 
-**只读部分已封装**（`inspire model list/status/versions`）。创建 / 发版 / 删除平台侧留着但 CLI 不覆盖 —— 参数太多且 body 字段名与 UI 强绑定，目前只能走 `/modelLibrary` 页面。
+当前封装覆盖 `inspire model list/status/versions/register`。追加版本、删除、发布到模型广场等仍以平台页面为准。当前前端入口是 `/jobs/modelService?spaceId=<workspace_id>`。
 
-日常默认看人类输出；结构化输出只用于脚本。平台的 `list` 端点会把最新版本属性合入模型条目，而 `detail` 端点只返回模型主记录，所以 `is_vllm_compatible` 在 `list` 与 `status` 中可能不一致。要准确的版本属性，用 `inspire model versions <model-id>`。
+网页端注册表单已实测确认：模型名支持字母、数字、下划线、短横线和点，且必须以字母开头；模型存储位置必须是当前空间下的项目目录路径，否则后端会返回“模型源路径不存在或访问异常”。
+
+日常默认看人类输出；结构化输出只用于脚本。平台的 `list` 端点会把最新版本属性合入模型条目，而 `detail` 端点只返回模型主记录，所以 `is_vllm_compatible` 在 `list` 与 `status` 中可能不一致。要准确的版本属性，用 `inspire model versions <model-name>`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/model/list` | 工作空间下的模型注册表。body: `{page, page_size, filter_by:{}, workspace_id}` | `browser_api.models.list_models`；`inspire model list` |
+| `POST` | `{prefix}/model/list` | 工作空间下的模型注册表。body: `{page, page_size, filter_by:{keyword?, user_id?, project_id?[]}, workspace_id}`。`user_id` 必须是字符串；`project_id` 必须是数组；`keyword` 可做服务端名称搜索 | `browser_api.models.list_models`；`inspire model list` |
 | `POST` | `{prefix}/model/detail` | 单个模型详情。body: `{model_id}`；返回 `{model, project_name, user_avatar, user_name}` | `browser_api.models.get_model_detail`；`inspire model status` |
-| `GET` | `{prefix}/model/{model_id}` | **注意**：虽然看着是 detail，实际返回的是 `{list, next_version, total}` —— 这是该 model 的全部 **版本清单** | —— |
-| `GET` | `{prefix}/model/{model_id}/versions` | 明确的版本清单端点（与上面等价；UI 两处都用） | `browser_api.models.list_model_versions`；`inspire model versions` |
-| `POST` | `{prefix}/model/create` | 创建 / 注册模型。body 字段名未解出 | —— |
+| `GET` | `{prefix}/model/{model_id}` | 详细版本清单，返回 `{list, next_version, total}`；每个版本含 `model_path`、`model_source_path`、`model_size_gi` 和 `running_infrence_serving` | `browser_api.models.list_model_version_records`；`inspire model versions` |
+| `GET` | `{prefix}/model/{model_id}/versions` | 紧凑版本状态清单，只含 `model_id/version/status/is_vllm_compatible/workspace_id` 等少量字段 | `browser_api.models.list_model_versions` |
+| `POST` | `{prefix}/model/create` | 注册模型首版本。body: `{name, project_id, workspace_id, model_source_path, model_source_type:1, model_type:[], tags:[], description}`。`version_description` 会被 proto 拒绝 | `browser_api.models.create_model`；`inspire model register` |
 
 ### 模型部署 (Inference Servings)
 
-OpenAPI 有 `create / detail / stop` 3 条（见 [openapi.md](openapi.md) 第 3 节）；**列表 / 配置 / 用户 / 项目** 只能走 Browser API。CLI 组合二者暴露 `inspire serving list/status/stop/configs/metrics`；`create` 参数过多（`model_id / port / replicas / ...`）暂不暴露为 CLI 子命令，但 OpenAPI helper 层已有封装。
+当前 `serving` CLI 以 `/jobs/modelDeployment?spaceId=<workspace_id>` 的 Browser API 为准，覆盖 `create/list/status/stop/delete/configs/metrics`。旧 OpenAPI 仍保留在 `platform.openapi.inference_servings` 作为历史 helper，但它的 `image_type + spec_id + image URL` payload 与当前网页创建表单不同，不能作为 CLI create 的事实来源。
+
+网页端部署表单已实测确认：当前入口展示“自定义部署”和“LLM 大语言模型部署”；自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`resources specs --usage serving` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/inference_servings/list` | 列部署。body: `{page, page_size, filter_by:{my_serving:true}, workspace_id}`；返回 `{inference_servings[], total}` | `browser_api.servings.list_servings`；`inspire serving list` |
+| `POST` | `{prefix}/inference_servings/list` | 列部署。body: `{page, page_size, filter_by:{my_serving, keyword?, project_id?[], status?[]}, workspace_id}`；返回 `{inference_servings[], total}` | `browser_api.servings.list_servings`；`inspire serving list` |
 | `POST` | `{prefix}/inference_servings/user_project/list` | 当前 workspace 下可用的项目 + 用户清单（建部署弹窗用）。body: `{workspace_id}`；返回 `{projects, users}` | `browser_api.servings.list_serving_user_project` |
-| `GET` | `{prefix}/inference_servings/configs/workspace/{workspace_id}` | 该 workspace 的部署可用配置（镜像 / 规格等）。返回 `{configs}` | `browser_api.servings.get_serving_configs`；`inspire serving configs` |
-| `GET` | `{prefix}/inference_servings/detail?inference_serving_id={id}` | 部署详情的 Browser API 形式（优先走 OpenAPI `POST /openapi/v1/inference_servings/detail`，`inspire serving status` 就在用这条） | `browser_api.servings.get_serving_detail`（备用）；`openapi.inference_servings.get_inference_serving_detail` |
+| `GET` | `{prefix}/inference_servings/configs/workspace/{workspace_id}` | 该 workspace 的部署配置。当前实测返回 `{configs:{enable_auto_stop, items:[{gpu_count_min,gpu_count_max,auto_stop_ruleset}], workspace_id}}` | `browser_api.servings.get_serving_configs`；`inspire serving configs` |
+| `GET` | `{prefix}/inference_servings/{id}` | 部署详情；返回中 `model`、`mirror`、`resource_spec_price` 常是嵌套对象，human formatter 必须取名称而不是直接打印 dict | `browser_api.servings.get_serving_detail`；`inspire serving status` |
+| `POST` | `{prefix}/inference_servings/create` | 创建自定义部署。body: `{workspace_id, project_id, inference_serving_type:"CUSTOM", name, logic_compute_group_id, model_id, model_version, mirror_id, command, port, description, replicas, node_num_per_replica, shm_gi?, task_priority, custom_domain?, resource_spec_price:{cpu_type,cpu_count,gpu_type,gpu_count,memory_size_gib,logic_compute_group_id,quota_id}}` | `browser_api.servings.create_serving`；`inspire serving create` |
+| `POST` | `/api/v2/inference_serving?Action=StopServing` | 停止部署。body: `{inference_serving_id, version:0}` | `browser_api.servings.stop_serving`；`inspire serving stop` |
+| `POST` | `/api/v2/inference_serving?Action=StartServing` | 启动部署。body 同 stop | `browser_api.servings.start_serving` |
+| `DELETE` | `{prefix}/inference_servings/{id}` | 删除已停止的部署条目 | `browser_api.servings.delete_serving`；`inspire serving delete` |
 
 ### SSH 密钥
 
