@@ -24,7 +24,7 @@
 
 - 直接调用 `inspire` 命令查实时资源、开 notebook、提 HPC 任务、拉日志
 - 把平台网页上的常用操作都变成**可复现、可串联、可自动化**的命令链
-- 从 SKILL.md 按需加载对应使用手册，理解调度语义、资源申请原则和排障 checklist，不需要你在对话里反复解释平台语义
+- 从 SKILL.md 按需加载对应使用手册，理解调度语义、资源申请原则和验收点，不需要你在对话里反复解释平台语义
 
 目标是让你的 Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode **成为推进科研项目的唯一入口**，不用再在浏览器里手动点。
 
@@ -56,7 +56,7 @@
 | 维度 | [Inspire-cli](https://github.com/EmbodiedForge/Inspire-cli) | [qzcli_tool](https://github.com/tianyilt/qzcli_tool) | **InspireSkill** |
 | --- | --- | --- | --- |
 | **License / 分发** | Proprietary, members-only · 源码渠道 | 无 LICENSE · 源码渠道 | **MIT · PyPI + `curl \| install.sh`** |
-| **不联网 SSH bootstrap** | 五路 fallback，需要用户预配 `[ssh].rtunnel_bin` / `sshd_deb_dir` 或容器有公网 | 无 SSH/tunnel 抽象 | **零配置**，kit 在 `/inspire/hdd/global_public/` 上，所有用户共享 |
+| **零配置 SSH / 文件流转** | 需要用户预配本地组件或容器公网 | 无统一远程执行抽象 | **零配置**，`ssh / exec / shell / scp` 都直接按 notebook name 使用 |
 | **平台能力覆盖** | 少量训练 / HPC 能力 | 部分 HPC + job 能力 | notebook / job / HPC / Ray / Serving / Model / resources 全覆盖 |
 | **事件 / 生命周期 / GPU 利用率查询** | 无 | 无 | **5 类 events + notebook/job/hpc/serving metrics + run_index 生命周期** |
 | **HPC / Ray / Serving / Model** | 仅有部分 job + notebook | 仅 HPC（单层）+ job | **HPC 两层模型 + Ray 弹性 + Serving + Model** 全覆盖 |
@@ -81,7 +81,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 curl -fsSL https://raw.githubusercontent.com/realZillionX/InspireSkill/main/scripts/install.sh | bash
 ```
 
-安装、可选参数和常见问题见 [references/setup/install-and-config.md](references/setup/install-and-config.md)。
+安装、可选参数和安装后检查见 [references/setup/install-and-config.md](references/setup/install-and-config.md)。
 
 ### 更新
 
@@ -114,7 +114,7 @@ inspire resources list --all --include-cpu
 <tr>
   <td width="50%">
     <h4>📝 Notebook 统一入口</h4>
-    全链路命令化：<code>create / list / status / start · stop / ssh / exec / shell / scp / refresh / forget / test / connections / install-deps / top / metrics / events / lifecycle</code>。一次 <code>notebook ssh &lt;name&gt;</code> 就把 SSH 通路在本地缓存好，后续 <code>exec / shell / scp / ...</code> 都直接用 notebook name。<b>任何镜像、任何计算组、有无公网</b>都能直接 <code>ssh</code> —— rtunnel 从平台预置的 <code>global_public</code> 离线 kit 直接 exec（GPFS zero-copy），sshd 缺失时从 kit 的 <code>.deb</code> 自动 <code>dpkg</code> 装上，镜像里不需要预装。
+    全链路命令化：<code>create / list / status / start · stop / ssh / exec / shell / scp / refresh / forget / connections / install-deps / top / metrics / events / lifecycle</code>。一次 <code>notebook ssh &lt;name&gt;</code> 建立连接，后续 <code>exec / shell / scp / ...</code> 都直接用 notebook name。<b>任何镜像、任何计算组、有无公网</b>都能直接使用远程执行和文件流转命令。
   </td>
   <td width="50%">
     <h4>🚀 HPC 任务分派</h4>
@@ -190,11 +190,11 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 ## 🔧 维护承诺
 
-**启智平台的调度语义、资源组划分、镜像可用性会频繁变化。** 一旦平台侧改了而 Skill / CLI 没跟进，Agent 就会按失效的路径执行，产生错误结果。
+**启智平台的调度语义、资源组划分、镜像可用性会频繁变化。** InspireSkill 的维护目标是让 CLI 和 Agent 使用手册始终贴近平台真实行为。
 
 维护者 [@realZillionX](https://github.com/realZillionX) 会**高频率、持续**跟进上游变更。每次发版后，任意 `inspire <subcommand>` 都会在 stderr 提醒一行，跑 `inspire update` 即升（用法见上面 [更新](#更新) 段）。
 
-平台侧行为突变又未及时 patch 时，在 [issue tracker](https://github.com/realZillionX/InspireSkill/issues) 开一条，附 `inspire --debug <cmd>` 的 trace（CLI 会自动脱敏敏感登录凭据和代理信息）。**反馈流程的更多细节见下方"开发与贡献"一节。**
+发现新的平台行为差异时，在 [issue tracker](https://github.com/realZillionX/InspireSkill/issues) 开一条，附 `inspire --debug <cmd>` 的 trace（CLI 会自动脱敏敏感登录凭据和代理信息）。**反馈流程的更多细节见下方"开发与贡献"一节。**
 
 ---
 
@@ -218,7 +218,8 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 - [references/dev/openapi.md](references/dev/openapi.md) — 开发者手册：`/openapi/v1` 公开合约（10 条业务端点：train_job / hpc_jobs / inference_servings 的 `create/detail/stop` + `cluster_nodes/list`；CLI 暴露 job / hpc 的提交与生命周期、serving 的观测与停止，serving create 仅在 OpenAPI helper 层封装）。
 - [references/dev/browser-api.md](references/dev/browser-api.md) — 开发者手册：`/api/v1` 前端 SSO API（列表 / 事件 / 模型注册表 / 部署管理 / 用户权限 / 配额 …… 观测性几乎全在这里，OpenAPI 上没有）。
 - [references/resources-and-paths.md](references/resources-and-paths.md) — 实时资源、规格三元组、共享盘作用域、存储池和项目路径。
-- [references/notebook.md](references/notebook.md) — Notebook 创建、SSH、远程执行、传文件、端口暴露和基底环境准备。
+- [references/notebook.md](references/notebook.md) — Notebook 创建、连接、远程执行、传文件和基底环境准备。
+- [references/notebook-service-proxy.md](references/notebook-service-proxy.md) — Notebook 容器内 HTTP 服务的 proxy URL、SDK base URL 和安全边界。
 - [references/compute-workloads.md](references/compute-workloads.md) — GPU job、CPU HPC、Ray、serving 的适用边界、调度语义和示例。
 - [references/workflows.md](references/workflows.md) — CPU 准备、数据处理、分布式训练三阶段项目流程。
 - [`cli/`](cli/) — CLI 源码；入口 `cli/inspire/cli/main.py`。
