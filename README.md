@@ -18,12 +18,12 @@
 
 ## 为什么要有这个 Skill？
 
-启智平台的 Web UI 启智平台 是你日常实验链路里最慢的那一环——每次申请资源、新建 notebook、开 SSH、同步代码都要反复点点点。
+启智平台网页 启智平台 是你日常实验链路里最慢的那一环——每次申请资源、新建 notebook、开 SSH、同步代码都要反复点点点。
 
 **InspireSkill 把这些步骤交给你的 AI Agent。** 当 Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode 识别到这个 skill，它会：
 
 - 直接调用 `inspire` 命令查实时资源、开 notebook、提 HPC 任务、拉日志
-- 把 Web UI 上所有操作都变成**可复现、可串联、可自动化**的命令链
+- 把平台网页上的常用操作都变成**可复现、可串联、可自动化**的命令链
 - 从 SKILL.md 按需加载对应使用手册，理解调度语义、资源申请原则和排障 checklist，不需要你在对话里反复解释平台语义
 
 目标是让你的 Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode **成为推进科研项目的唯一入口**，不用再在浏览器里手动点。
@@ -32,18 +32,18 @@
 
 ## 为什么比 InspireCode / 在实例里装 Agent 更好？
 
-启智官方的 **InspireCode** 是把 OpenCode 直接部署到某个 Inspire 实例里——要用就得打开 启智平台、进那个实例、在它的 Web 终端里跟 OpenCode 对话。凡是"把 Agent 装在服务器上"的方案都是这个路数。**InspireSkill 走相反路径：Agent 留在你本机，Inspire 降格为被调用的工具。**
+启智官方的 **InspireCode** 是把 OpenCode 直接部署到某个 Inspire 实例里——要用就得打开 启智平台、进那个实例、在它的终端里跟 OpenCode 对话。凡是"把 Agent 装在服务器上"的方案都是这个路数。**InspireSkill 走相反路径：Agent 留在你本机，Inspire 降格为被调用的工具。**
 
 | 维度 | InspireCode（Agent 装在 Inspire 实例里） | InspireSkill（Agent 装在本机） |
 | --- | --- | --- |
 | **Agent 生命周期** | 绑死在某一个 notebook 实例；实例回收 / 崩溃，对话与状态一起没 | 跑在本机 harness 里，与任何一个 Inspire 实例解耦 |
 | **调度范围** | 只能操作它所在那一个实例的文件系统与运行时 | 一个 Agent 横跨多 workspace / notebook / HPC job / image，**全平台统一编排** |
-| **入口** | 必须打开 启智平台 的 Web 终端 | 你本来就在用的 Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode |
+| **入口** | 必须打开 启智平台 的实例终端 | 你本来就在用的 Claude Code / Codex / Gemini CLI / OpenClaw / OpenCode |
 | **harness / 模型选择** | 锁定 OpenCode + 它支持的模型 | 任选本机已装的 5 家 harness，模型随 harness |
 | **上下文来源** | 只有实例里能看到的东西；你本地代码仓库不在场 | 本机完整 repo + git 状态 + 编辑器 + 其他 MCP 工具（Figma / Preview / Playwright …）一起可用 |
 | **计算占用** | Agent 进程吃 Inspire 实例的 CPU / RAM 配额；API key 必须放在实例里 | Agent 进程跑本机；Inspire 实例的 CPU / RAM 全给训练 / HPC；API key 只留本地 |
-| **连接依赖** | Web UI 断 = Agent 断；网络中断对话就停 | `inspire` CLI 直打平台 API；Agent 推理甚至可以完全离 平台内网 |
-| **自动化 / 可复现** | 对话历史锁在浏览器 session 里 | 命令流可保存 / 回放；人类格式给 Agent 决策，结构化输出留给脚本消费 |
+| **连接依赖** | 平台网页断 = Agent 断；网络中断对话就停 | `inspire` CLI 直接操作平台；Agent 推理甚至可以完全离 平台内网 |
+| **自动化 / 可复现** | 对话历史锁在浏览器页面里 | 命令流可保存 / 回放；人类格式给 Agent 决策，结构化输出留给脚本消费 |
 
 一句话：**InspireCode 把你搬进 Inspire，InspireSkill 把 Inspire 变成 Agent 的一把工具。**
 
@@ -51,13 +51,13 @@
 
 ## 为什么比社区里其它启智 CLI 更值得用？
 
-启智社区还有两条独立维护的 CLI：[EmbodiedForge/Inspire-cli](https://github.com/EmbodiedForge/Inspire-cli) 和 [tianyilt/qzcli_tool](https://github.com/tianyilt/qzcli_tool)。差异主要在底层覆盖广度——能不能在离线训练空间零配置 SSH、能不能拿到事件 / 生命周期 / GPU 利用率这些 OpenAPI 不暴露的观测信号、能不能端到端编排 notebook + HPC + Ray + serving。
+启智社区还有两条独立维护的 CLI：[EmbodiedForge/Inspire-cli](https://github.com/EmbodiedForge/Inspire-cli) 和 [tianyilt/qzcli_tool](https://github.com/tianyilt/qzcli_tool)。差异主要在能力覆盖广度——能不能在离线训练空间零配置 SSH、能不能拿到事件 / 生命周期 / GPU 利用率这些观测信号、能不能端到端编排 notebook + HPC + Ray + serving。
 
 | 维度 | [Inspire-cli](https://github.com/EmbodiedForge/Inspire-cli) | [qzcli_tool](https://github.com/tianyilt/qzcli_tool) | **InspireSkill** |
 | --- | --- | --- | --- |
 | **License / 分发** | Proprietary, members-only · 源码渠道 | 无 LICENSE · 源码渠道 | **MIT · PyPI + `curl \| install.sh`** |
 | **不联网 SSH bootstrap** | 五路 fallback，需要用户预配 `[ssh].rtunnel_bin` / `sshd_deb_dir` 或容器有公网 | 无 SSH/tunnel 抽象 | **零配置**，kit 在 `/inspire/hdd/global_public/` 上，所有用户共享 |
-| **平台 API 覆盖** | 10 个 endpoint | 13 个 endpoint | **31 个 endpoint** |
+| **平台能力覆盖** | 少量训练 / HPC 能力 | 部分 HPC + job 能力 | notebook / job / HPC / Ray / Serving / Model / resources 全覆盖 |
 | **事件 / 生命周期 / GPU 利用率查询** | 无 | 无 | **5 类 events + notebook/job/hpc/serving metrics + run_index 生命周期** |
 | **HPC / Ray / Serving / Model** | 仅有部分 job + notebook | 仅 HPC（单层）+ job | **HPC 两层模型 + Ray 弹性 + Serving + Model** 全覆盖 |
 | **多账号** | `[accounts."<user>"]` 合并层 | 单账号 | 一账号一独立目录，`~/.inspire/current` 切换 |
@@ -124,7 +124,7 @@ inspire resources list --all --include-cpu
 <tr>
   <td>
     <h4>🏃 GPU 后台任务（平台名：分布式训练）</h4>
-    平台官方把 <code>job</code> 这一路叫"分布式训练" / distributed training；实际提交接口只要求 GPU 计算资源和启动命令，不强制 payload 必须是训练。<code>inspire job</code> 可用于一张卡、多卡、单节点、多节点等后台 GPU 任务 —— 分布式训练 / 批量推理 / 并发 worker pool 都走这里（<code>hpc</code> 对应 CPU Slurm）。<code>inspire run "&lt;cmd&gt;" --watch</code> 自动选资源组 + 跟 <code>job logs --follow</code>；精细控制优先级 / 节点数用 <code>job create</code>，健康度用 <code>job metrics</code> 看 GPU、显存、CPU、内存、I/O 和多 pod 负载是否同步。
+    平台官方把 <code>job</code> 这一路叫"分布式训练" / distributed training；提交 job 时只要求 GPU 计算资源和启动命令，不强制程序必须是训练。<code>inspire job</code> 可用于一张卡、多卡、单节点、多节点等后台 GPU 任务 —— 分布式训练 / 批量推理 / 并发 worker pool 都走这里（<code>hpc</code> 对应 CPU Slurm）。<code>inspire run "&lt;cmd&gt;" --watch</code> 自动选资源组 + 跟 <code>job logs --follow</code>；精细控制优先级 / 节点数用 <code>job create</code>，健康度用 <code>job metrics</code> 看 GPU、显存、CPU、内存、I/O 和多 pod 负载是否同步。
   </td>
   <td>
     <h4>📊 资源情报</h4>
@@ -138,13 +138,13 @@ inspire resources list --all --include-cpu
   </td>
   <td>
     <h4>🛰 模型部署 （Serving）</h4>
-    <code>inspire serving list / status / stop / configs / metrics</code> —— 观测 + 止损分层：<code>list</code> / <code>configs</code> 走 Browser API，<code>status</code> / <code>stop</code> 走 OpenAPI，和 <code>job</code> / <code>hpc</code> 同构。
+    <code>inspire serving list / status / stop / configs / metrics</code> —— 覆盖模型部署服务的列表、状态、可用配置、资源指标和停止操作；创建部署仍交给平台部署页面。
   </td>
 </tr>
 <tr>
   <td>
     <h4>📦 模型注册表 （Model）</h4>
-    <code>inspire model list / status / versions</code> —— 浏览 workspace 下所有模型 + 每个模型的历史版本，带 vLLM 兼容标记 / 创建时间；之前只能在 Web UI 翻。
+    <code>inspire model list / status / versions</code> —— 浏览 workspace 下所有模型 + 每个模型的历史版本，带 vLLM 兼容标记 / 创建时间；之前只能在平台网页里翻。
   </td>
   <td>
     <h4>👤 身份 / 配额 / 权限</h4>
@@ -154,11 +154,11 @@ inspire resources list --all --include-cpu
 <tr>
   <td width="50%">
     <h4>📈 指标、事件 & 生命周期</h4>
-    <code>notebook metrics</code> / <code>job metrics</code> / <code>hpc metrics</code> / <code>serving metrics</code> 拉 Web UI <code>资源视图</code> 同源时间序列，默认输出 PNG 趋势图，<code>--no-plot --sparkline</code> 适合终端快速判断；<code>job events</code> / <code>hpc events</code> / <code>notebook events</code> / <code>ray events</code> 拉平台事件流，<code>notebook lifecycle &lt;name&gt;</code> 看一个实例的多次启停记录。
+    <code>notebook metrics</code> / <code>job metrics</code> / <code>hpc metrics</code> / <code>serving metrics</code> 读取平台 <code>资源视图</code> 的历史时间序列，默认输出 PNG 趋势图，<code>--no-plot --sparkline</code> 适合终端快速判断；<code>job events</code> / <code>hpc events</code> / <code>notebook events</code> / <code>ray events</code> 拉平台事件流，<code>notebook lifecycle &lt;name&gt;</code> 看一个实例的多次启停记录。
   </td>
   <td width="50%">
     <h4>🗝 多账号（一账号一目录）</h4>
-    <code>inspire account add / list / use / current / remove</code> —— 每个账号的 <code>config.toml</code>、SSH tunnel bridges、SSO session cache 都在独立目录 <code>~/.inspire/accounts/&lt;name&gt;/</code>，活动账号由 <code>~/.inspire/current</code> 一行决定。不再有 <code>[accounts."&lt;user&gt;"]</code> 合并层、不再有多个环境变量的优先级链；切账号 = 改一个文件。
+    <code>inspire account add / list / use / current / remove</code> —— 每个账号的 <code>config.toml</code>、SSH tunnel bridges 和登录缓存都在独立目录 <code>~/.inspire/accounts/&lt;name&gt;/</code>，活动账号由 <code>~/.inspire/current</code> 一行决定。不再有 <code>[accounts."&lt;user&gt;"]</code> 合并层、不再有多个环境变量的优先级链；切账号 = 改一个文件。
   </td>
 </tr>
 </table>
@@ -194,20 +194,20 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 维护者 [@realZillionX](https://github.com/realZillionX) 会**高频率、持续**跟进上游变更。每次发版后，任意 `inspire <subcommand>` 都会在 stderr 提醒一行，跑 `inspire update` 即升（用法见上面 [更新](#更新) 段）。
 
-平台侧行为突变又未及时 patch 时，在 [issue tracker](https://github.com/realZillionX/InspireSkill/issues) 开一条，附 `inspire --debug <cmd>` 的 trace（CLI 会自动脱敏 token / cookie / proxy secrets）。**反馈流程的更多细节见下方"开发与贡献"一节。**
+平台侧行为突变又未及时 patch 时，在 [issue tracker](https://github.com/realZillionX/InspireSkill/issues) 开一条，附 `inspire --debug <cmd>` 的 trace（CLI 会自动脱敏敏感登录凭据和代理信息）。**反馈流程的更多细节见下方"开发与贡献"一节。**
 
 ---
 
 
 ## 开发与贡献
 
-项目由 [@realZillionX](https://github.com/realZillionX) 维护，节奏与启智平台的接口 / 调度语义紧密绑定。为了让上游变更能被**最快、最一致地**消化进 CLI + SKILL.md + `references/`，贡献入口按变更风险分层：
+项目由 [@realZillionX](https://github.com/realZillionX) 维护，节奏与启智平台的行为 / 调度语义紧密绑定。为了让上游变更能被**最快、最一致地**消化进 CLI + SKILL.md + `references/`，贡献入口按变更风险分层：
 
-- **欢迎小而清楚的 PR。** 文档修正、使用手册补丁、端点失效修复、可复现的小型 CLI bugfix 都可以直接提 PR；长期协作者（如 [@JingYiJun](https://github.com/JingYiJun)）持续跟进平台变化，相关 PR 通过测试和基础 review 后可按快速通道合入。
-- **大范围语义调整先提 [Issue](https://github.com/realZillionX/InspireSkill/issues)。** 平台语义变化快（端点下线 / body schema 改名 / 权限矩阵重排），涉及工作流重写、配置边界、调度策略或多命令联动的改动，先用 Issue 描述问题场景，**附上 `inspire --debug <cmd>` 的日志最好**（CLI 自动脱敏 token / cookie）。维护者会评估后纳入后续版本，通常几天内发新版。
-- **反向抓包的新发现**（某端点 404 了、某字段改名了、冒出一个前端在打但 CLI 没封装的路径）同样走 Issue；不用自己附 Playwright `storage_state` / JSONL，维护者会用 [`cli/scripts/reverse_capture/`](cli/scripts/reverse_capture/) 自己复现。
+- **欢迎小而清楚的 PR。** 文档修正、使用手册补丁、平台行为变化修复、可复现的小型 CLI bugfix 都可以直接提 PR；长期协作者（如 [@JingYiJun](https://github.com/JingYiJun)）持续跟进平台变化，相关 PR 通过测试和基础 review 后可按快速通道合入。
+- **大范围语义调整先提 [Issue](https://github.com/realZillionX/InspireSkill/issues)。** 平台语义变化快，涉及工作流重写、配置边界、调度策略或多命令联动的改动，先用 Issue 描述问题场景，**附上 `inspire --debug <cmd>` 的日志最好**（CLI 会自动脱敏敏感登录凭据和代理信息）。维护者会评估后纳入后续版本，通常几天内发新版。
+- **新的平台行为差异**同样走 Issue；不用自己附敏感本地文件，维护者会用仓库内的开发工具复现。
 
-这么安排的底层权衡：**这个 skill 的价值在于与上游保持零漂移的同步**。Issue 是最高效的问题信号，PR 是可落地 patch 的通道；能小步合并的就小步合并，需要统一调度的就先收敛语义再动手。
+这么安排的权衡：**这个 skill 的价值在于与上游保持零漂移的同步**。Issue 是最高效的问题信号，PR 是可落地 patch 的通道；能小步合并的就小步合并，需要统一调度的就先收敛语义再动手。
 
 ---
 
@@ -232,7 +232,7 @@ SKILL.md 装完是一份**通用默认 playbook**，默认口径是主力跑 `�
 
 ## Acknowledgements
 
-- 启智平台团队提供的 OpenAPI / Web 接口。
+- 启智平台团队提供的公开资料与协助。
 - [EmbodiedForge/Inspire-cli](https://github.com/EmbodiedForge/Inspire-cli) 提供了 CLI 的初步框架。
 
 <p align="center"><sub>Made for researchers who'd rather think than click.</sub></p>
