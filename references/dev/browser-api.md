@@ -48,7 +48,8 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
 | `GET` | `{prefix}/user/detail` | 当前登录用户详情 | `browser_api.jobs.get_current_user`；`inspire user whoami` |
-| `GET` | `{prefix}/user/routes/{workspace_id}` | 探一个 workspace 能不能走（切 workspace 用） | `browser_api.workspaces.select_workspace` |
+| `GET` | `{prefix}/user/{user_id}` | 指定用户详情。实测普通用户可读当前登录用户自己的记录，返回字段与 `/user/detail` 同构：`id`、`name`、`name_en`、`email`、`avatar_url`、`global_role`、`extra_info`、`created_at` | `browser_api.users.get_user_detail` |
+| `GET` | `{prefix}/user/routes/{workspace_id}` | 探一个 workspace 能不能走，并从 `routes.name == "userWorkspaceList"` 反解可访问 workspace | `browser_api.workspaces.try_enumerate_workspaces` |
 | `GET` | `{prefix}/user/permissions/{workspace_id}` | **每页都打**的权限矩阵（返回 `{permissions: ["job.notebook.create", ...]}`，平铺权限码；历史上是 dict 形态，CLI 兼容两种）。前端按它渲染按钮灰化 | `browser_api.users.get_user_permissions`；`inspire user permissions` |
 | `GET` | `{prefix}/user/my-api-key/list` | 当前用户的 API Key 列表 metadata（值只在创建时返回） | `browser_api.users.list_user_api_keys`；`inspire user api-keys` |
 | `GET` | `{prefix}/user/quota` | 用户配额详情 | `browser_api.users.get_user_quota`；`inspire user quota` |
@@ -62,8 +63,8 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
 | `POST` | `{prefix}/project/list` | 列项目 + 剩余预算 + 优先级（实测接受带 `filter` 的 body，**不是完全空 body**；直接传 `{workspace_id:...}` 会被 proto 拒） | `browser_api.projects.list_projects`；`inspire project list` |
-| `POST` | `{prefix}/project/list_v2` | 当前前端表单通用项目下拉。body 实测两种：`{page:1,page_size:-1,filter:{workspace_id,check_admin:true}}` 和 `{page:1,page_size:-1,filter:{workspace_id}}`；返回 `{items,total}` | 未封装；Chrome reverse capture（2026-05-09）确认，现有 CLI 仍用 `/project/list` |
-| `POST` | `{prefix}/project/list_for_page` | 项目管理页分页列表。body: `{page:1,page_size:10,filter:{}}`；返回 `{items,total}`，项目条目包含预算、维护者、`space_list` 等完整管理视图字段 | 未封装；Chrome reverse capture（2026-05-09）确认 |
+| `POST` | `{prefix}/project/list_v2` | 当前前端表单通用项目下拉。body 实测两种：`{page:1,page_size:-1,filter:{workspace_id,check_admin:true}}` 和 `{page:1,page_size:-1,filter:{workspace_id}}`；返回 `{items,total}` | `browser_api.projects.list_projects_v2` |
+| `POST` | `{prefix}/project/list_for_page` | 项目管理页分页列表。body: `{page:1,page_size:10,filter:{}}`；返回 `{items,total}`，项目条目包含预算、维护者、`space_list` 等完整管理视图字段 | `browser_api.projects.list_project_page_records` |
 | `GET` | `{prefix}/project/{project_id}` | 项目详情（预算 / 子项目 / 创建人 / 优先级） | `browser_api.projects.get_project_detail`；`inspire project detail` |
 | `GET` | `{prefix}/project/owners` | 项目 owner 清单（建任务时的负责人下拉） | `browser_api.projects.list_project_owners`；`inspire project owners` |
 
@@ -75,16 +76,16 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | `POST` | `{prefix}/notebook/operate` | **只启停，不删除**。body 字段是 `operation`，enum 实测只认 `START` / `STOP`——`DELETE` / `REMOVE` / `DESTROY` / `TERMINATE` / `KILL` / `ARCHIVE` 等 proto 一律拒绝（`code:100002 invalid value for enum field operation`）。删除不走这条，走下一行的 REST DELETE。 | `browser_api.notebooks.start_notebook` / `stop_notebook`；`inspire notebook start/stop` |
 | `DELETE` | `{prefix}/notebook/{id}` | 永久删 notebook 条目（REST 风格，与 `DELETE /image/{id}` 同构）。空 body。2026-04-21 实测返回 `code:0 success`。destructive——UI 里的条目也一并消失。 | `browser_api.notebooks.delete_notebook`；`inspire notebook delete` |
 | `POST` | `{prefix}/notebook/list` | 列 notebook。body 含 `workspace_id / page / page_size / filter_by:{keyword, user_id[], logic_compute_group_id[], status[], mirror_url[]} / order_by` | `notebook_lookup._list_notebooks_for_workspace`；notebook name resolver |
-| `POST` | `{prefix}/notebook/users` | notebook 页面用户筛选下拉。body: `{workspace_id}`；返回 `{list,total}`，单条为用户 metadata | 未封装；Chrome reverse capture（2026-05-09）确认，CLI 当前用当前用户详情或 notebook 列表字段解析 |
+| `POST` | `{prefix}/notebook/users` | notebook 页面用户筛选下拉。body: `{workspace_id}`；返回 `{list,total}`，单条为用户 metadata | `browser_api.notebooks.list_notebook_users` |
 | `GET` | `{prefix}/notebook/{id}` | notebook 详情（状态 / 镜像 / 资源） | `browser_api.notebooks.get_notebook_detail`；`inspire notebook status` |
 | `GET` | `{prefix}/notebook/schedule/{workspace_id}` | notebook schedule 配置；UI 使用 path-param 形态，CLI helper 先试这条 | `browser_api.notebooks.get_notebook_schedule`；`inspire init --discover` |
 | `GET` | `{prefix}/notebook/schedule?workspace_id={workspace_id}` | notebook schedule query-param fallback；用于兼容旧部署 | `browser_api.notebooks.get_notebook_schedule` fallback |
 | `POST` | `{prefix}/notebook/events` | notebook 级生命周期时间轴（调度 → 镜像拉取 → 启动 → 停止 / 保存 / 推送）。body: `{notebook_id, page, page_size}`，返回 `{list, total}`。**注意事件结构和 train/HPC 不同**：只有 `content` 字段装文本 + `created_at` 时间戳，没有 K8s 原生的 `type`/`reason`/`from`。CLI 的 `list_notebook_events` wrapper 会把 `content` 同步到 `message`、把 `created_at` 同步到 `last_timestamp` 方便共用 `cli.utils.events` 渲染器 | `browser_api.notebooks.list_notebook_events`；`inspire notebook events` |
-| `POST` | `{prefix}/lifecycle/list` | notebook 生命周期状态转换记录。body: `{notebook_id, page, page_size, start_time, end_time}`。**实测在 2026-04 的平台上对普通 notebook 经常返回 `{list:[], total:0}`** —— 网页的"生命周期"tab 实际是靠 `/run_index/list` 画的；CLI 保留 thin wrapper，主要展示面走 `run_index/list` | `browser_api.notebooks.list_notebook_lifecycle`（thin wrapper） |
+| `POST` | `{prefix}/lifecycle/list` | notebook 生命周期状态转换记录。body: `{notebook_id, page, page_size}`，可选 `start_time`、`end_time` 必须是 int64 可解析值；传空字符串会返回 400 `invalid value for int64 field startTime`。**实测在 2026-04 的平台上对普通 notebook 经常返回 `{list:[], total:0}`** —— 网页的"生命周期"tab 实际是靠 `/run_index/list` 画的；CLI 保留 thin wrapper，主要展示面走 `run_index/list` | `browser_api.notebooks.list_notebook_lifecycle`（thin wrapper） |
 | `POST` | `{prefix}/run_index/list` | notebook 运行次数 / 每次运行的起止时间（body: `{notebook_id}`，返回 `{list:[{index, start_time, end_time}], total}`；当前正在运行的 `end_time=""`）—— 网页"生命周期"tab 就是用这个端点拼每行"第 N 次运行 / 时长"的 | `browser_api.notebooks.list_notebook_runs`；`inspire notebook lifecycle` |
 | `POST` | `{prefix}/resource_prices/logic_compute_groups/` | compute group 单价 | `browser_api.notebooks.list_resource_prices` |
 
-> **已失效**：`GET {prefix}/notebook/{id}/events` 和 `GET {prefix}/notebook/event/{id}` 两个旧路径在 2026-04 平台升级后全部 404，已由上表的 `POST {prefix}/notebook/events` 替代。另外 `POST {prefix}/notebook/compute_groups` 也同时被移除 —— CLI 现在用 `logic_compute_groups/list`（见 [资源 / 计算组](#资源--计算组)）代替。
+> **已失效 / 不可用**：`GET {prefix}/notebook/{id}/events` 和 `GET {prefix}/notebook/event/{id}` 两个旧路径在 2026-04 平台升级后全部 404，已由上表的 `POST {prefix}/notebook/events` 替代。`POST {prefix}/notebook/compute_groups` 也同时被移除 —— CLI 现在用 `logic_compute_groups/list`（见 [资源 / 计算组](#资源--计算组)）代替。`GET {prefix}/notebook/status?notebook_id=<id>` 对真实 running notebook 返回 `code:100003` / `记录不存在`，`/notebook/status/{id}` 返回 404；状态以 `GET {prefix}/notebook/{id}` 为准。
 
 ### Image
 
@@ -123,8 +124,8 @@ OpenAPI 这侧只有 `train_job/{create,detail,stop}`。**`list` 和事件都只
 | `DELETE` | `{prefix}/hpc_jobs/{id}` | 永久删 HPC 任务条目（REST 风格，与 `DELETE /notebook/{id}` 同构；destructive；**OpenAPI 无对应端点**）。空 body。2026-04-21 实测返回 `code:0 success`。注意：`POST /hpc_jobs/delete` 返 404——前端就是走 REST DELETE。 | `browser_api.hpc_jobs.delete_hpc_job`；`inspire hpc delete` |
 | `GET` | `{prefix}/hpc_jobs/{job_id}` | HPC 任务详情（RESTful 路径；**注意**：不是 `hpc_jobs/detail` + body，那是 OpenAPI 的形态） | `hpc_metrics.get_hpc_metrics` 取 `logic_compute_group_id` |
 | `POST` | `{prefix}/hpc_jobs/events/list` | **HPC job-level 事件**。body: `{pageNum:-1, pageSize:200, filter:{object_ids:[<job-id>], object_type:"HPC_JOB"}, sorter:[{field:"last_timestamp", sort:"ascend"}]}`。注意顶层 camelCase（`pageNum`/`pageSize`），filter 内 snake_case。返回字段含 `reason`/`message`/`from`/`first_timestamp`/`last_timestamp`/`event_timestamp`/`age`/`object_id`/`object_type`；**不含 `type`**（区别于 train_job 事件）。**实测 `object_type:"instance"` 对 HPC 所有 pod 种类都返回空**——平台没暴露 HPC per-pod 事件，CLI 也没给这条路。 | `browser_api.hpc_jobs.list_hpc_job_events`；`inspire hpc events <name>`（带本地缓存） |
-| `POST` | `{prefix}/hpc_jobs/instances/list` | HPC pod / component 实例列表。body: `{jobId, page_num, page_size}`；返回 `{items,total}`，单条含 `component`、`name`、`node`、`status`、`created_at`、`started_at`、`finished_at`、`running_time_ms` | 未封装；2026-05-09 用历史 `SUCCEEDED` HPC job live probe 确认 |
-| `POST` | `{prefix}/logs/hpc` | HPC 聚合日志。body: `{page_size, filter:{podNames:[...], start_timestamp_ms:"...", end_timestamp_ms:"..."}}`；时间戳同 train logs 用字符串 epoch-ms。不要传 `sorter:[{field:"@timestamp"...}]`，实测返回 `code:1600003`，消息为日志排序字段不合法 | 未封装；2026-05-09 用真实 HPC 实例名 live probe 确认 |
+| `POST` | `{prefix}/hpc_jobs/instances/list` | HPC pod / component 实例列表。body: `{jobId, page_num, page_size}`；返回 `{items,total}`，单条含 `component`、`name`、`node`、`status`、`created_at`、`started_at`、`finished_at`、`running_time_ms` | `browser_api.hpc_jobs.list_hpc_job_instances` |
+| `POST` | `{prefix}/logs/hpc` | HPC 聚合日志。body: `{page_size, filter:{podNames:[...], start_timestamp_ms:"...", end_timestamp_ms:"..."}}`；时间戳同 train logs 用字符串 epoch-ms。不要传 `sorter:[{field:"@timestamp"...}]`，实测返回 `code:1600003`，消息为日志排序字段不合法 | `browser_api.hpc_jobs.list_hpc_job_logs` |
 
 ### Ray 任务（弹性计算）
 
@@ -268,7 +269,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 ### 模型 (Model)
 
-当前封装覆盖 `inspire model list/status/versions/register`。本文档只描述下表列出的模型仓库合同；未列入的页面功能不属于当前 CLI 合同。当前前端入口是 `/jobs/modelService?spaceId=<workspace_id>`。
+当前封装覆盖 `inspire model list/status/versions/register`，并补齐网页详情页和模型广场的 read-only Browser API helper。当前前端入口是 `/jobs/modelService?spaceId=<workspace_id>`；模型广场入口是 `/modelPlaza`。
 
 网页端注册表单已实测确认：模型名支持字母、数字、下划线、短横线和点，且必须以字母开头；模型存储位置必须是当前空间下的项目目录路径，否则后端会返回“模型源路径不存在或访问异常”。
 
@@ -276,27 +277,56 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/model/list` | 工作空间下的模型注册表。body: `{page, page_size, filter_by:{keyword?, user_id?, project_id?[]}, workspace_id}`。`user_id` 必须是字符串；`project_id` 必须是数组；`keyword` 可做服务端名称搜索 | `browser_api.models.list_models`；`inspire model list` |
+| `POST` | `{prefix}/model/list` | 工作空间下的模型注册表。body: `{page, page_size, filter_by:{keyword?, user_id?, project_id?[], model_type?[]}, workspace_id}`。`user_id` 必须是字符串；`project_id` 必须是数组；`keyword` 可做服务端名称搜索 | `browser_api.models.list_models`；`inspire model list` |
 | `POST` | `{prefix}/model/detail` | 单个模型详情。body: `{model_id}`；返回 `{model, project_name, user_avatar, user_name}` | `browser_api.models.get_model_detail`；`inspire model status` |
 | `GET` | `{prefix}/model/{model_id}` | 详细版本清单，返回 `{list, next_version, total}`；每个版本含 `model_path`、`model_source_path`、`model_size_gi` 和 `running_infrence_serving` | `browser_api.models.list_model_version_records`；`inspire model versions` |
 | `GET` | `{prefix}/model/{model_id}/versions` | 紧凑版本状态清单，只含 `model_id/version/status/is_vllm_compatible/workspace_id` 等少量字段 | `browser_api.models.list_model_versions` |
 | `POST` | `{prefix}/model/create` | 注册模型首版本。body: `{name, project_id, workspace_id, model_source_path, model_source_type:1, model_type:[], tags:[], description}`。`version_description` 会被 proto 拒绝 | `browser_api.models.create_model`；`inspire model register` |
+| `POST` | `{prefix}/model/inference_serving/pending` | 编辑或删除某模型版本前的占用检查。body: `{model_id, version}`；返回 `{has_pending_serving}` | `browser_api.models.check_model_inference_serving_pending` |
+| `POST` | `{prefix}/model/inference_servings` | 某模型版本关联的部署列表。body: `{model_id, version, page, page_size}`；返回 `{serving, total}` | `browser_api.models.list_model_inference_servings` |
+| `GET` | `{prefix}/model/{model_id}/version/{version}/publish/prefill` | 模型发布到模型广场表单的预填数据，返回 `{model_info, technical_specs, integration_info}` | `browser_api.models.get_model_publish_prefill` |
+| `GET` | `{prefix}/model/{model_id}/version/{version}/publish/status` | 某模型版本的模型广场发布状态，返回 `{has_published, status, publish_reject_detail}` | `browser_api.models.get_model_publish_status` |
+| `POST` | `{prefix}/model/users` | 模型页用户筛选下拉。body: `{project_id}`；返回 `{list,total}`，单条含 `user_id` / `user_name` | `browser_api.models.list_model_users` |
+| `POST` | `{prefix}/model_plaza/list` | 模型广场列表。body: `{page, page_size, filter:{workspace_id, keyword?, source?, model_type?, region?, min_param_size_b?, max_context_len?}}`；返回 `{items,total_count}` | `browser_api.models.list_model_plaza` |
+| `GET` | `{prefix}/model_plaza/filters` | 模型广场筛选项 metadata | `browser_api.models.get_model_plaza_filters` |
+| `GET` | `{prefix}/model_plaza/detail/{model_plaza_id}` | 模型广场详情 | `browser_api.models.get_model_plaza_detail` |
+| `GET` | `{prefix}/model_plaza/related_workspace/{model_plaza_id}` | 模型广场条目可关联 workspace | `browser_api.models.list_model_plaza_related_workspaces` |
+| `GET` | `{prefix}/model_plaza/deploy_serving_config/{model_plaza_id}` | 从模型广场一键部署的 serving 表单预填配置 | `browser_api.models.get_model_plaza_deploy_serving_config` |
+
+下列模型写操作已经从 SPA bundle 解析出路径和 payload，但当前 CLI 没有用户命令封装，维护时不要把它们当作只读 helper 使用：
+
+| 方法 | 路径 | 用途 | 证据 / 边界 |
+| --- | --- | --- | --- |
+| `POST` | `{prefix}/model/{model_id}/versions` | 添加模型新版本。body: `{model_id, model_source_path, version_description, source}` | SPA bundle payload；destructive / write |
+| `PUT` | `{prefix}/model/edit/{model_id}` | 编辑某版本来源和描述。body: `{model_source_path, version_description, model_source_type, version}` | SPA bundle payload；destructive / write |
+| `POST` | `{prefix}/model/delete` | 删除某模型版本。body: `{model_id, version}`；网页会先调用 `/model/inference_serving/pending` | SPA bundle payload；destructive |
+| `PUT` | `{prefix}/model/tryAgain/{model_id}` | 失败版本重试。body: `{version}` | SPA bundle payload；write |
+| `POST` | `{prefix}/model/{model_id}/version/{version}/publish` | 发布到模型广场。body: `{model_info, technical_specs, integration_info}` | SPA bundle payload；write |
 
 ### 模型部署 (Inference Servings)
 
 当前 `serving` CLI 以 `/jobs/modelDeployment?spaceId=<workspace_id>` 的 Browser API 为准，覆盖自定义部署的 `create/list/status/stop/delete/configs/metrics`。旧 OpenAPI 仍保留在 `platform.openapi.inference_servings` 作为历史 helper，但它的 `image_type + spec_id + image URL` payload 与当前网页创建表单不同，不能作为 CLI create 的事实来源。
 
-网页端部署表单已实测确认：当前 CLI 合同覆盖“自定义部署”。自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`resources specs --usage serving` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。
+网页端部署表单已实测确认：当前 CLI 用户合同覆盖“自定义部署”（`inference_serving_type:"CUSTOM"`）。自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`resources specs --usage serving` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。
+
+LLM 专属部署不是 `CUSTOM`。网页用 `inference_serving_type` 区分：普通自定义部署是 `CUSTOM`，独占 LLM 是 `EXCLUSIVE`，Serverless LLM 是 `SERVERLESS`；Serverless 资源配置走 `SCHEDULE_CONFIG_TYPE_SERVE_DYNAMIC`。模型广场一键部署会带 `model_source:"MODEL_PLAZA"`，其中 `model_id` 是 `mp-...` 形态，预填配置来自 `/model_plaza/deploy_serving_config/{model_plaza_id}`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/inference_servings/list` | 列部署。body: `{page, page_size, filter_by:{my_serving, keyword?, project_id?[], status?[]}, workspace_id}`；返回 `{inference_servings[], total}` | `browser_api.servings.list_servings`；`inspire serving list` |
+| `POST` | `{prefix}/inference_servings/list` | 列部署。body: `{page, page_size, filter_by:{my_serving, keyword?, project_id?[], status?[], inference_serving_type?[]}, workspace_id}`；返回 `{inference_servings[], total}`。`inference_serving_type` 可传 `["CUSTOM"]` 或 `["EXCLUSIVE","SERVERLESS"]` | `browser_api.servings.list_servings`；`inspire serving list` |
 | `POST` | `{prefix}/inference_servings/user_project/list` | 当前 workspace 下可用的项目 + 用户清单（建部署弹窗用）。body: `{workspace_id}`；返回 `{projects, users}` | `browser_api.servings.list_serving_user_project` |
 | `GET` | `{prefix}/inference_servings/configs/workspace/{workspace_id}` | 该 workspace 的部署配置。当前实测返回 `{configs:{enable_auto_stop, items:[{gpu_count_min,gpu_count_max,auto_stop_ruleset}], workspace_id}}` | `browser_api.servings.get_serving_configs`；`inspire serving configs` |
 | `GET` | `{prefix}/inference_servings/{id}` | 部署详情；返回中 `model`、`mirror`、`resource_spec_price` 常是嵌套对象，human formatter 必须取名称而不是直接打印 dict | `browser_api.servings.get_serving_detail`；`inspire serving status` |
+| `GET` | `{prefix}/inference_servings/{id}/versions` | 部署版本历史，返回 `{inference_servings,total}` 或 `{list,total}` | `browser_api.servings.list_serving_versions` |
+| `POST` | `{prefix}/inference_servings/instances/list` | 部署实例 / pod 列表。body: `{inference_serving_id, page, page_size}`；返回 `{items,total}` / `{instances,total}` | `browser_api.servings.list_serving_instances` |
+| `POST` | `{prefix}/inference_servings/events/list` | 部署事件。body: `{page, page_size, filter:{object_type, object_ids:[inference_serving_id]}}`；`CUSTOM` / `EXCLUSIVE` 用 `INFERENCE_SERVING`，`SERVERLESS` 用 `INFERENCE_SERVERLESS` | `browser_api.servings.list_serving_events` |
+| `POST` | `{prefix}/logs/inference_serving` | 部署聚合日志。body: `{page_size, filter:{podNames:[...], start_timestamp_ms:"...", end_timestamp_ms:"..."}}`；不要传 sorter，和 train / HPC 日志保持客户端排序 | `browser_api.servings.list_serving_logs` |
+| `POST` | `{prefix}/inference_servings/scale_history/list` | 部署扩缩容历史。body: `{inference_serving_id, page, page_size}`；返回 `{items,total}` / `{list,total}` | `browser_api.servings.list_serving_scale_history` |
+| `GET` | `{prefix}/inference_servings/{id}/terms` | 部署调用说明 / terms 信息 | `browser_api.servings.get_serving_terms` |
 | `POST` | `{prefix}/inference_servings/create` | 创建自定义部署。body: `{workspace_id, project_id, inference_serving_type:"CUSTOM", name, logic_compute_group_id, model_id, model_version, mirror_id, command, port, description, replicas, node_num_per_replica, shm_gi?, task_priority, custom_domain?, resource_spec_price:{cpu_type,cpu_count,gpu_type,gpu_count,memory_size_gib,logic_compute_group_id,quota_id}}` | `browser_api.servings.create_serving`；`inspire serving create` |
 | `POST` | `/api/v2/inference_serving?Action=StopServing` | 停止部署。body: `{inference_serving_id, version:0}` | `browser_api.servings.stop_serving`；`inspire serving stop` |
 | `POST` | `/api/v2/inference_serving?Action=StartServing` | 启动部署。body 同 stop | `browser_api.servings.start_serving` |
+| `POST` | `/api/v2/inference_serving?Action=RollbackServing` | 回滚部署版本。body: `{inference_serving_id, version}` | SPA bundle payload；当前无 CLI 命令 |
 | `DELETE` | `{prefix}/inference_servings/{id}` | 删除已停止的部署条目 | `browser_api.servings.delete_serving`；`inspire serving delete` |
 
 ### Jupyter / 终端代理
