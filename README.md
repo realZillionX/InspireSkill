@@ -190,7 +190,7 @@ SKILL.md 装完是一份**通用 playbook**。资源条件不要写成隐式默�
 
 ## 🔧 维护承诺
 
-**启智平台的调度语义、资源组划分、镜像可用性会频繁变化。** InspireSkill 的维护目标是让 CLI 和 Agent 使用手册始终贴近平台真实行为。
+**启智平台的调度语义、资源组划分、镜像可用性会频繁变化。** InspireSkill 的维护目标是让 CLI 和使用手册始终贴近平台真实行为。
 
 维护者 [@realZillionX](https://github.com/realZillionX) 会**高频率、持续**跟进上游变更。每次发版后，任意 `inspire <subcommand>` 都会在 stderr 提醒一行，跑 `inspire update` 即升（用法见上面 [更新](#更新) 段）。
 
@@ -215,15 +215,15 @@ SKILL.md 装完是一份**通用 playbook**。资源条件不要写成隐式默�
 
 - [**SKILL.md**](SKILL.md) — 日常使用入口：CLI help 查询方式、按需加载索引和项目上下文字段。
 - [references/setup/install-and-config.md](references/setup/install-and-config.md) — 安装、更新、账号初始化和项目初始化。
-- [references/dev/openapi.md](references/dev/openapi.md) — 开发者手册：`/openapi/v1` 公开合约（10 条业务端点：train_job / hpc_jobs / inference_servings 的 `create/detail/stop` + `cluster_nodes/list`；CLI 暴露 job / hpc 的提交与生命周期、serving 的观测与停止，serving create 仅在 OpenAPI helper 层封装）。
-- [references/dev/browser-api.md](references/dev/browser-api.md) — 开发者手册：`/api/v1` 前端 SSO API（列表 / 事件 / 模型注册表 / 部署管理 / 用户权限 / 配额 …… 观测性几乎全在这里，OpenAPI 上没有）。
+- [references/dev/openapi.md](references/dev/openapi.md) — CLI 维护参考：公开提交接口合约。
+- [references/dev/browser-api.md](references/dev/browser-api.md) — CLI 维护参考：网页会话接口合约。
 - [references/resources-and-paths.md](references/resources-and-paths.md) — 实时资源、规格三元组、共享盘作用域、存储池和项目路径。
 - [references/notebook.md](references/notebook.md) — Notebook 创建、连接、远程执行、传文件和基底环境准备。
 - [references/notebook-service-proxy.md](references/notebook-service-proxy.md) — Notebook 容器内 HTTP 服务的 proxy URL、SDK base URL 和安全边界。
 - [references/compute-workloads.md](references/compute-workloads.md) — GPU job、CPU HPC、Ray、serving 的适用边界、调度语义和示例。
 - [references/workflows.md](references/workflows.md) — CPU 准备、数据处理、分布式训练三阶段项目流程。
 - [`cli/`](cli/) — CLI 源码；入口 `cli/inspire/cli/main.py`。
-- [`scripts/install.sh`](scripts/install.sh) — 面向用户的 curl-pipe-bash 安装器。
+- [`scripts/install.sh`](scripts/install.sh) — curl-pipe-bash 安装器。
 
 ---
 
