@@ -1,19 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img"
-     aria-label="InspireSkill — the agent skill for the Inspire compute platform">
+     aria-label="InspireSkill — the agent skill for the Inspire compute platform, with Inspire and SII marks">
   <style><![CDATA[
     .fg      { fill: #0f172a; }
     .fg2     { fill: #334155; }
     .muted   { fill: #64748b; }
     .divider { stroke: #e2e8f0; }
+    .sii-logo { opacity: 0.96; }
     @media (prefers-color-scheme: dark) {
       .fg      { fill: #f1f5f9; }
       .fg2     { fill: #cbd5e1; }
       .muted   { fill: #94a3b8; }
       .divider { stroke: #334155; }
+      .sii-logo { filter: brightness(0) invert(1); opacity: 0.92; }
     }
   ]]></style>
 
+  <!-- ================= SII official logo ================= -->
+  <!-- Source: www.sii.edu.cn/_upload/tpl/00/09/9/template9/images/logo.svg · rendered to transparent PNG for a self-contained README SVG -->
+  <!-- Right Column: Editorial Typography -->
   <!-- ================= Inspire official mark (unmodified paths / gradients) ================= -->
   <!-- Source: qz.sii.edu.cn/assets/logo.DLZD4iTo.svg · viewBox 26×20 · embedded at 11.25x → 292×225 -->
   <g transform="translate(80,68) scale(11.25)">
