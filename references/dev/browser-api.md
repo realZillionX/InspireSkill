@@ -34,8 +34,8 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 
 读表规则：
 
-- `CLI 引用` 列优先指向当前仓库中的 wrapper、helper 或用户命令；尚未封装但合同已经用 live probe / Chrome 抓包闭合的端点，可以标为 `未封装`，但必须写明已验证的请求体、响应形状和不封装原因。
-- 受限端点可以进入清单，但只能写已验证行为。例如普通用户固定返回 `403 user is not system admin`，就标为 `受限`，不能推导 admin 成功响应。
+- `CLI 引用` 列优先指向当前仓库中的 wrapper、helper 或 Agent 命令；尚未封装但合同已经用 live probe / Chrome 抓包闭合的端点，可以标为 `未封装`，但必须写明已验证的请求体、响应形状和不封装原因。
+- 受限端点可以进入清单，但只能写已验证行为。例如普通账号固定返回 `403 user is not system admin`，就标为 `受限`，不能推导 admin 成功响应。
 - 新增或修改 Browser API wrapper 前，先用 Chrome DevTools、reverse capture、`inspire --debug` 或受控 live smoke 取得完整合同，再同时更新 wrapper、测试、本文档和 [`cli/scripts/reverse_capture/known_endpoints.py`](../../cli/scripts/reverse_capture/known_endpoints.py)。
 - create / delete / stop / save / publish 等 destructive 操作必须有受控 live smoke 或等价前端 bundle payload 证据，不能由只读抓包推导。
 
@@ -43,20 +43,20 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 
 下面按域列出当前仓库已封装或明确使用的 Browser API 端点。`{prefix}` 默认 `/api/v1`。
 
-### 用户 / 权限
+### 账号 / 权限
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `GET` | `{prefix}/user/detail` | 当前登录用户详情 | `browser_api.jobs.get_current_user`；`inspire user whoami` |
-| `GET` | `{prefix}/user/{user_id}` | 指定用户详情。实测普通用户可读当前登录用户自己的记录，返回字段与 `/user/detail` 同构：`id`、`name`、`name_en`、`email`、`avatar_url`、`global_role`、`extra_info`、`created_at` | `browser_api.users.get_user_detail` |
+| `GET` | `{prefix}/user/detail` | 当前登录账号详情 | `browser_api.jobs.get_current_user`；`inspire user whoami` |
+| `GET` | `{prefix}/user/{user_id}` | 指定平台账号详情。实测普通账号可读当前登录账号自己的记录，返回字段与 `/user/detail` 同构：`id`、`name`、`name_en`、`email`、`avatar_url`、`global_role`、`extra_info`、`created_at` | `browser_api.users.get_user_detail` |
 | `GET` | `{prefix}/user/routes/{workspace_id}` | 探一个 workspace 能不能走，并从 `routes.name == "userWorkspaceList"` 反解可访问 workspace | `browser_api.workspaces.try_enumerate_workspaces` |
 | `GET` | `{prefix}/user/permissions/{workspace_id}` | **每页都打**的权限矩阵（返回 `{permissions: ["job.notebook.create", ...]}`，平铺权限码；历史上是 dict 形态，CLI 兼容两种）。前端按它渲染按钮灰化 | `browser_api.users.get_user_permissions`；`inspire user permissions` |
-| `GET` | `{prefix}/user/my-api-key/list` | 当前用户的 API Key 列表 metadata（值只在创建时返回） | `browser_api.users.list_user_api_keys`；`inspire user api-keys` |
-| `GET` | `{prefix}/user/quota` | 用户配额详情 | `browser_api.users.get_user_quota`；`inspire user quota` |
-| `POST` | `{prefix}/ssh/list` | 当前用户 SSH 公钥列表。body: `{page, page_size}`；返回 `{list, total}`，单条含 `id` / `ssh_id`、`name`、`fingerprint` 等。2026-05-09 Chrome 页面和 live probe 对齐 | `browser_api.users.list_user_ssh_keys`；`inspire user ssh-keys list` |
+| `GET` | `{prefix}/user/my-api-key/list` | 当前账号的 API Key 列表 metadata（值只在创建时返回） | `browser_api.users.list_user_api_keys`；`inspire user api-keys` |
+| `GET` | `{prefix}/user/quota` | 账号配额详情 | `browser_api.users.get_user_quota`；`inspire user quota` |
+| `POST` | `{prefix}/ssh/list` | 当前账号 SSH 公钥列表。body: `{page, page_size}`；返回 `{list, total}`，单条含 `id` / `ssh_id`、`name`、`fingerprint` 等。2026-05-09 Chrome 页面和 live probe 对齐 | `browser_api.users.list_user_ssh_keys`；`inspire user ssh-keys list` |
 | `POST` | `{prefix}/ssh/create` | 添加 SSH 公钥。body: `{name, content}`；`content` 是网页表单字段，`public_key` / `key` / `ssh_key` 都被 proto 拒绝。后端实测不校验 key 内容格式，所以 CLI 必须先做 OpenSSH 公钥格式校验 | `browser_api.users.create_user_ssh_key`；`inspire user ssh-keys add` |
 | `DELETE` | `{prefix}/ssh/{ssh_id}` | 删除 SSH 公钥。空 body；`POST /ssh/delete` 404。2026-05-09 受控 live smoke 创建并删除临时 key，返回 `code:0` | `browser_api.users.delete_user_ssh_key`；`inspire user ssh-keys delete` |
-| `POST` | `{prefix}/user/list` | 管理员用户列表。普通账号用 `{}`、分页 body 或 filter body 均返回 `403` / `code:100004` / `user is not system admin`；不能作为普通 CLI 的用户选择来源 | 受限；不封装为默认 CLI |
+| `POST` | `{prefix}/user/list` | 管理员账号列表。普通账号用 `{}`、分页 body 或 filter body 均返回 `403` / `code:100004` / `user is not system admin`；不能作为普通 CLI 的账号选择来源 | 受限；不封装为默认 CLI |
 
 ### 项目
 
@@ -76,7 +76,7 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | `POST` | `{prefix}/notebook/operate` | **只启停，不删除**。body 字段是 `operation`，enum 实测只认 `START` / `STOP`——`DELETE` / `REMOVE` / `DESTROY` / `TERMINATE` / `KILL` / `ARCHIVE` 等 proto 一律拒绝（`code:100002 invalid value for enum field operation`）。删除不走这条，走下一行的 REST DELETE。 | `browser_api.notebooks.start_notebook` / `stop_notebook`；`inspire notebook start/stop` |
 | `DELETE` | `{prefix}/notebook/{id}` | 永久删 notebook 条目（REST 风格，与 `DELETE /image/{id}` 同构）。空 body。2026-04-21 实测返回 `code:0 success`。destructive——UI 里的条目也一并消失。 | `browser_api.notebooks.delete_notebook`；`inspire notebook delete` |
 | `POST` | `{prefix}/notebook/list` | 列 notebook。body 含 `workspace_id / page / page_size / filter_by:{keyword, user_id[], logic_compute_group_id[], status[], mirror_url[]} / order_by` | `notebook_lookup._list_notebooks_for_workspace`；notebook name resolver |
-| `POST` | `{prefix}/notebook/users` | notebook 页面用户筛选下拉。body: `{workspace_id}`；返回 `{list,total}`，单条为用户 metadata | `browser_api.notebooks.list_notebook_users` |
+| `POST` | `{prefix}/notebook/users` | notebook 页面账号筛选下拉。body: `{workspace_id}`；返回 `{list,total}`，单条为账号 metadata | `browser_api.notebooks.list_notebook_users` |
 | `GET` | `{prefix}/notebook/{id}` | notebook 详情（状态 / 镜像 / 资源） | `browser_api.notebooks.get_notebook_detail`；`inspire notebook status` |
 | `GET` | `{prefix}/notebook/schedule/{workspace_id}` | notebook schedule 配置；UI 使用 path-param 形态，CLI helper 先试这条 | `browser_api.notebooks.get_notebook_schedule`；`inspire init` |
 | `GET` | `{prefix}/notebook/schedule?workspace_id={workspace_id}` | notebook schedule query-param fallback；用于兼容旧部署 | `browser_api.notebooks.get_notebook_schedule` fallback |
@@ -109,7 +109,7 @@ OpenAPI 这侧只有 `train_job/{create,detail,stop}`。**`list` 和事件都只
 | `POST` | `{prefix}/train_job/list` | 列训练任务；顶层 `keyword` 可做服务端关键词过滤（2026-05 实测，`filter` / `filter_by` 会被 proto 拒） | `browser_api.jobs.list_jobs`；`inspire job list` |
 | `POST` | `{prefix}/train_job/delete` | 永久删训练任务条目（destructive；**OpenAPI 无对应端点**）。body `{"job_id": <id>}`——2026-04-21 实测成功（`code:0`）；注意这是 train_job 域里唯一一个 POST-delete，notebook / hpc 那边都是 REST `DELETE /<res>/{id}`。 | `browser_api.jobs.delete_job`；`inspire job delete` |
 | `POST` | `{prefix}/train_job/detail` | Browser API 侧详情（与 OpenAPI `/openapi/v1/train_job/detail` 平行，返回字段一致）。前端 `/jobs/distributedTrainingDetail/{id}` 页在用 | `browser_api.jobs.get_job_detail`；`inspire job status` 辅助路径 |
-| `POST` | `{prefix}/train_job/users` | 当前 workspace 里谁在用资源（共用配额时判谁占着） | `browser_api.jobs.list_job_users` |
+| `POST` | `{prefix}/train_job/users` | 当前 workspace 里哪些账号在用资源（共用配额时判断占用方） | `browser_api.jobs.list_job_users` |
 | `POST` | `{prefix}/train_job/workdir` | 任务的 train_job_workdir 字段 | `browser_api.jobs.get_train_job_workdir` |
 | `POST` | `{prefix}/train_job/job_event_list` | **Job-level K8s 事件**（body: `{jobId:<id>}`；`Unschedulable` / `Pulling` / `Started` / `FailedCreate` / `SetPodTemplateSchedulerName` 等）。返回字段含 `type`/`reason`/`message`/`from`/`first_timestamp`/`last_timestamp`/`object_id`/`object_type`/`age`。 | `browser_api.jobs.list_job_events`；`inspire job events <name>` |
 | `POST` | `{prefix}/train_job/instance_list` | 该任务的 pod 实例。平台 body: `{jobId, page_num, page_size}`；CLI 封装用 `num` 映射到第一页 `page_size`。 | `browser_api.jobs.list_job_instances`；`inspire job instances <name> --workspace <workspace> --num <N>` / `job shell` / `job logs` |
@@ -133,8 +133,8 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/ray_job/list` | 列 Ray 任务。body: `{workspace_id, filter_by:{user_id:[...]}, page_num, page_size}`；返回 `{items:[...], total}`。`filter_by` 为空对象时列所有人；传 `{user_id:[<current_user>]}` 对齐 Web UI "我的"页签 | `browser_api.ray_jobs.list_ray_jobs`；`inspire ray list` |
-| `POST` | `{prefix}/ray_job/users` | 当前 workspace 里用过 Ray 的用户（`filter_by` 下拉用）。body: `{workspace_id}` | `browser_api.ray_jobs.list_ray_job_users` |
+| `POST` | `{prefix}/ray_job/list` | 列 Ray 任务。body: `{workspace_id, filter_by:{user_id:[...]}, page_num, page_size}`；返回 `{items:[...], total}`。`filter_by` 为空对象时列所有账号；传 `{user_id:[<current_user>]}` 对齐 Web UI "我的"页签 | `browser_api.ray_jobs.list_ray_jobs`；`inspire ray list` |
+| `POST` | `{prefix}/ray_job/users` | 当前 workspace 里用过 Ray 的账号（`filter_by` 下拉用）。body: `{workspace_id}` | `browser_api.ray_jobs.list_ray_job_users` |
 | `POST` | `{prefix}/ray_job/detail` | 任务详情，含 head / worker 规格、各 worker 组的 min/max 实例范围、运行态统计。body: **`{ray_job_id}`**（**不是** `id` 或 `job_id`——这两个名字 proto 会直接拒："unknown field") | `browser_api.ray_jobs.get_ray_job_detail`；`inspire ray status` |
 | `POST` | `{prefix}/ray_job/stop` | 停掉运行中的集群（worker 全部回收）但不删条目。body: `{ray_job_id}`。Ray 集群**不像 train_job / hpc_job 那样命令跑完就自动结束**——除非 driver 主动 `exit`，否则要么手动 stop，要么写 entrypoint 时保证它会结束。**注**：SPA 本身已经切到 `POST /api/v2/ray?Action=StopJob` 这种 v2 Action 风格；CLI 继续打 `{prefix}/ray_job/stop` 仍然 200，先保持现状 | `browser_api.ray_jobs.stop_ray_job`；`inspire ray stop` |
 | `POST` | `{prefix}/ray_job/delete` | 永久删条目（destructive；running 的先 `stop`）。body: `{ray_job_id}` | `browser_api.ray_jobs.delete_ray_job`；`inspire ray delete` |
@@ -179,7 +179,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 **反直觉字段映射**（提交时最容易踩的四个坑）：
 
-| 表单字段 / 你直觉写的 | 线上字段 | 备注 |
+| 表单字段 / 直觉字段 | 线上字段 | 备注 |
 | --- | --- | --- |
 | `head` / `head_spec` | `head_node` | 单数；复数 `heads` 或简写 `head` 都会 `proto: unknown field` |
 | `image` (Docker URL) | `mirror_id` (内部 image_id) | 要先 `/image/list` 反查到 `image_id` 再提交。CLI 的 `_resolve_image_id()` 走 public→private→official 三层按 URL 精确匹配 |
@@ -273,7 +273,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 网页端注册表单已实测确认：模型名支持字母、数字、下划线、短横线和点，且必须以字母开头；模型存储位置必须是当前空间下的项目目录路径，否则后端会返回“模型源路径不存在或访问异常”。
 
-日常默认看人类输出；结构化输出只用于脚本。平台的 `list` 端点会把最新版本属性合入模型条目，而 `detail` 端点只返回模型主记录，所以 `is_vllm_compatible` 在 `list` 与 `status` 中可能不一致。要准确的版本属性，用 `inspire model versions <model-name>`。
+日常默认看 Agent 可读输出；结构化输出只用于脚本。平台的 `list` 端点会把最新版本属性合入模型条目，而 `detail` 端点只返回模型主记录，所以 `is_vllm_compatible` 在 `list` 与 `status` 中可能不一致。要准确的版本属性，用 `inspire model versions <model-name>`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
@@ -286,14 +286,14 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 | `POST` | `{prefix}/model/inference_servings` | 某模型版本关联的部署列表。body: `{model_id, version, page, page_size}`；返回 `{serving, total}` | `browser_api.models.list_model_inference_servings` |
 | `GET` | `{prefix}/model/{model_id}/version/{version}/publish/prefill` | 模型发布到模型广场表单的预填数据，返回 `{model_info, technical_specs, integration_info}` | `browser_api.models.get_model_publish_prefill` |
 | `GET` | `{prefix}/model/{model_id}/version/{version}/publish/status` | 某模型版本的模型广场发布状态，返回 `{has_published, status, publish_reject_detail}` | `browser_api.models.get_model_publish_status` |
-| `POST` | `{prefix}/model/users` | 模型页用户筛选下拉。body: `{project_id}`；返回 `{list,total}`，单条含 `user_id` / `user_name` | `browser_api.models.list_model_users` |
+| `POST` | `{prefix}/model/users` | 模型页账号筛选下拉。body: `{project_id}`；返回 `{list,total}`，单条含 `user_id` / `user_name` | `browser_api.models.list_model_users` |
 | `POST` | `{prefix}/model_plaza/list` | 模型广场列表。body: `{page, page_size, filter:{workspace_id, keyword?, source?, model_type?, region?, min_param_size_b?, max_context_len?}}`；返回 `{items,total_count}` | `browser_api.models.list_model_plaza` |
 | `GET` | `{prefix}/model_plaza/filters` | 模型广场筛选项 metadata | `browser_api.models.get_model_plaza_filters` |
 | `GET` | `{prefix}/model_plaza/detail/{model_plaza_id}` | 模型广场详情 | `browser_api.models.get_model_plaza_detail` |
 | `GET` | `{prefix}/model_plaza/related_workspace/{model_plaza_id}` | 模型广场条目可关联 workspace | `browser_api.models.list_model_plaza_related_workspaces` |
 | `GET` | `{prefix}/model_plaza/deploy_serving_config/{model_plaza_id}` | 从模型广场一键部署的 serving 表单预填配置 | `browser_api.models.get_model_plaza_deploy_serving_config` |
 
-下列模型写操作已经从 SPA bundle 解析出路径和 payload，但当前 CLI 没有用户命令封装，维护时不要把它们当作只读 helper 使用：
+下列模型写操作已经从 SPA bundle 解析出路径和 payload，但当前 CLI 没有 Agent 命令封装，维护时不要把它们当作只读 helper 使用：
 
 | 方法 | 路径 | 用途 | 证据 / 边界 |
 | --- | --- | --- | --- |
@@ -307,16 +307,16 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 当前 `serving` CLI 以 `/jobs/modelDeployment?spaceId=<workspace_id>` 的 Browser API 为准，覆盖自定义部署的 `create/list/status/stop/delete/configs/metrics`。旧 OpenAPI 仍保留在 `platform.openapi.inference_servings` 作为历史 helper，但它的 `image_type + spec_id + image URL` payload 与当前网页创建表单不同，不能作为 CLI create 的事实来源。
 
-网页端部署表单已实测确认：当前 CLI 用户合同覆盖“自定义部署”（`inference_serving_type:"CUSTOM"`）。自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`resources specs --usage serving` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。
+网页端部署表单已实测确认：当前 CLI Agent 合同覆盖“自定义部署”（`inference_serving_type:"CUSTOM"`）。自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`resources specs --usage serving` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。
 
 LLM 专属部署不是 `CUSTOM`。网页用 `inference_serving_type` 区分：普通自定义部署是 `CUSTOM`，独占 LLM 是 `EXCLUSIVE`，Serverless LLM 是 `SERVERLESS`；Serverless 资源配置走 `SCHEDULE_CONFIG_TYPE_SERVE_DYNAMIC`。模型广场一键部署会带 `model_source:"MODEL_PLAZA"`，其中 `model_id` 是 `mp-...` 形态，预填配置来自 `/model_plaza/deploy_serving_config/{model_plaza_id}`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
 | `POST` | `{prefix}/inference_servings/list` | 列部署。body: `{page, page_size, filter_by:{my_serving, keyword?, project_id?[], status?[], inference_serving_type?[]}, workspace_id}`；返回 `{inference_servings[], total}`。`inference_serving_type` 可传 `["CUSTOM"]` 或 `["EXCLUSIVE","SERVERLESS"]` | `browser_api.servings.list_servings`；`inspire serving list` |
-| `POST` | `{prefix}/inference_servings/user_project/list` | 当前 workspace 下可用的项目 + 用户清单（建部署弹窗用）。body: `{workspace_id}`；返回 `{projects, users}` | `browser_api.servings.list_serving_user_project` |
+| `POST` | `{prefix}/inference_servings/user_project/list` | 当前 workspace 下可用的项目 + 账号清单（建部署弹窗用）。body: `{workspace_id}`；返回 `{projects, users}` | `browser_api.servings.list_serving_user_project` |
 | `GET` | `{prefix}/inference_servings/configs/workspace/{workspace_id}` | 该 workspace 的部署配置。当前实测返回 `{configs:{enable_auto_stop, items:[{gpu_count_min,gpu_count_max,auto_stop_ruleset}], workspace_id}}` | `browser_api.servings.get_serving_configs`；`inspire serving configs` |
-| `GET` | `{prefix}/inference_servings/{id}` | 部署详情；返回中 `model`、`mirror`、`resource_spec_price` 常是嵌套对象，human formatter 必须取名称而不是直接打印 dict | `browser_api.servings.get_serving_detail`；`inspire serving status` |
+| `GET` | `{prefix}/inference_servings/{id}` | 部署详情；返回中 `model`、`mirror`、`resource_spec_price` 常是嵌套对象，readable formatter 必须取名称而不是直接打印 dict | `browser_api.servings.get_serving_detail`；`inspire serving status` |
 | `GET` | `{prefix}/inference_servings/{id}/versions` | 部署版本历史，返回 `{inference_servings,total}` 或 `{list,total}` | `browser_api.servings.list_serving_versions` |
 | `POST` | `{prefix}/inference_servings/instances/list` | 部署实例 / pod 列表。body: `{inference_serving_id, page, page_size}`；返回 `{items,total}` / `{instances,total}` | `browser_api.servings.list_serving_instances` |
 | `POST` | `{prefix}/inference_servings/events/list` | 部署事件。body: `{page, page_size, filter:{object_type, object_ids:[inference_serving_id]}}`；`CUSTOM` / `EXCLUSIVE` 用 `INFERENCE_SERVING`，`SERVERLESS` 用 `INFERENCE_SERVERLESS` | `browser_api.servings.list_serving_events` |
@@ -348,8 +348,8 @@ Browser API 还代理 Jupyter Lab 和 WebSocket 终端，用来 bootstrap SSH / 
 ## 稳定性 & 注意事项
 
 - **不是公开合约**。平台前端迭代时可能改路径 / 字段名而不通知。`inspire update` 的主要职责之一就是跟进这些变更。近期例子：`GET /notebook/{id}/events` 和 `POST /notebook/compute_groups` 在 2026-04 悄悄下线（见 Notebook 小节末注）。
-- **认证依赖 Playwright**。如果你的环境装不了 Chromium（headless 容器、严格沙盒），Browser API 这一整层就不能用；OpenAPI 那 10 条业务端点还能走。
-- **rate limit**。平台侧有 nginx/openresty 层的速率限制（实测 ≥3 req/s 就可能拿到 `429`）。CLI 里几个 list 类端点做了退避重试；你自己写脚本打 Browser API 时要放一点 sleep。
+- **认证依赖 Playwright**。如果 Agent 环境装不了 Chromium（headless 容器、严格沙盒），Browser API 这一整层就不能用；OpenAPI 那 10 条业务端点还能走。
+- **rate limit**。平台侧有 nginx/openresty 层的速率限制（实测 ≥3 req/s 就可能拿到 `429`）。CLI 里几个 list 类端点做了退避重试；Agent 自己写脚本打 Browser API 时要放一点 sleep。
 - **Referer 要对**。每个端点在上面表格对应的 CLI 引用里都能找到它用的 Referer。如果自己 curl，别把 Referer 漏了或填成不相关的页面，会收到 400 / 401。
 - **闭环优先于覆盖面**。字段、enum 或 destructive 语义没有摸清楚时，先留在抓包输出或任务记录中继续验证，不写入本文档或 `known_endpoints.py`。实现 CLI 前至少要有 wrapper 测试；涉及创建 / 删除 / 停止时还要有受控 live smoke 或 bundle payload 证据。
 - **同名路径、不同含义**。`{prefix}/image/list` 在 Browser API 里的 filter 语义（`source` / `visibility` / `source_list`）**比 OpenAPI 富得多**，不能互相直接替换请求体。
