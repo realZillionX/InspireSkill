@@ -31,18 +31,20 @@
 
 ```bash
 inspire resources --help
-inspire resources specs --help
-inspire resources list --help
+inspire job quota --help
+inspire notebook quota --help
+inspire resources availability --help
 inspire resources nodes --help
 ```
 
 常用判断顺序：
 
 1. `inspire config context` 看可传入命令的 workspace / project / compute group 名字。
-2. CPU 准备 / HPC 用 `inspire resources specs --usage <kind> --workspace CPU资源空间` 选合法的 `--quota gpu,cpu,mem` 三元组。
-3. GPU 训练 / serving 用 `inspire resources specs --usage <kind> --workspace 分布式训练空间` 选合法的 `--quota gpu,cpu,mem` 三元组。
-4. `inspire resources list --all --include-cpu` 看实时空余。
-5. 多节点 GPU 任务再用 `inspire resources nodes --min-nodes <n>` 看整节点空闲。
+2. CPU 准备 / HPC 用 `inspire notebook quota --workspace CPU资源空间` 或 `inspire hpc quota --workspace CPU资源空间` 选合法的 `--quota gpu,cpu,mem` 三元组。
+3. GPU 训练 / serving 用 `inspire job quota --workspace 分布式训练空间` 或 `inspire serving quota --workspace 分布式训练空间` 选合法的 `--quota gpu,cpu,mem` 三元组。
+4. 在 `<workload> quota`、`resources availability` 和 `resources nodes` 这类查询命令里，`--group` 是 compute group name keyword / substring 过滤，可输入 `GPUA`、`CPU资源-2` 这类部分关键词，不要求完整名称；`create` / profile 的 `--group` 必须填写完整 compute group 名称。
+5. `inspire resources availability --workspace all --include-cpu` 看实时空余。
+6. 多节点 GPU 任务再用 `inspire resources nodes --workspace <name|all> --min-nodes <n>` 看整节点空闲。
 
 资源和可用量以平台实时查询为准。本地缓存、历史截图和旧文档不能当作资源事实。
 
@@ -56,7 +58,7 @@ inspire resources nodes --help
 
 `mem` 以 GiB 计。例如 `1,20,200` 表示 1 张 GPU、20 核 CPU、200 GiB 内存；CPU-only 写 `0,4,32`。
 
-GPU 型号由 workspace 和 compute group 决定，不写进三元组。三元组必须在当前可见规格里唯一匹配；如果多组撞上同一三元组，加 `--group <name>` 消歧。
+GPU 型号由 workspace 和 compute group 决定，不写进三元组。三元组必须在当前可见规格里唯一匹配；如果多组撞上同一三元组，先用 `<workload> quota --group <keyword>` 查询候选，再在 `create` 或 profile 里填写完整 compute group 名称。
 
 申请资源前先查实时空余，再按真实需求申请。不要因为保守猜测主动缩小规模；只有调度语义或实时空余明确不足时才降档。项目点券通常是项目组级整体限制，个人日常调用算力一般不把它作为首要瓶颈。
 
@@ -64,14 +66,14 @@ GPU 型号由 workspace 和 compute group 决定，不写进三元组。三元�
 
 联网不是全平台默认能力。先区分公网和 平台内部源：`git clone`、外部数据源和 Hugging Face 权重通常需要公网；PIP、Apt、Conda、npm、Maven、Docker Harbor、OSS、DNS 和 NTP 这类平台内部源通常不等同于公网。
 
-需要公网下载时，直接在 `CPU资源空间` 选可上网 CPU compute group 起 notebook。具体组名和 `--quota` 以 `resources specs` 实时结果为准，日常 notebook 准备盒通常从 `CPU资源-2` 这类 CPU 组开始：
+需要公网下载时，直接在 `CPU资源空间` 选可上网 CPU compute group 起 notebook。具体组名和 `--quota` 以 `notebook quota` 实时结果为准，日常 notebook 准备盒通常从 `CPU资源-2` 这类 CPU 组开始：
 
 ```bash
-inspire resources specs --usage notebook --workspace CPU资源空间 --include-empty
-inspire resources specs --usage notebook --workspace CPU资源空间 --group CPU资源-2
+inspire notebook quota --workspace CPU资源空间 --include-empty
+inspire notebook quota --workspace CPU资源空间 --group CPU资源-2
 inspire notebook create --workspace CPU资源空间 --group CPU资源-2 -q 0,20,256 \
   --project <PROJECT> --image <BASE_IMAGE> --name prep-box --wait
-inspire notebook ssh connect prep-box
+inspire notebook ssh connect prep-box --workspace CPU资源空间
 inspire notebook exec prep-box --cwd me:<repo> "git pull && pip install -r requirements.txt"
 ```
 

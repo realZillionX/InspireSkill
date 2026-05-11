@@ -4,30 +4,27 @@ from __future__ import annotations
 
 import click
 
-from .resources_list import list_resources
+from .resources_list import availability_resources
 from .resources_nodes import list_nodes
-from .resources_specs import list_specs
 
 
 @click.group()
 def resources() -> None:
-    """Inspect live compute availability and valid quota triples.
+    """Inspect live compute availability.
 
-    Use `resources list` for current free / used capacity, `resources nodes`
-    before multi-node GPU jobs that need whole 8-GPU nodes, and
-    `resources specs` before any create command to choose a valid
-    `--quota gpu,cpu,mem` triple for notebook / job / hpc / ray / serving.
+    Use `resources availability` for current free / used capacity and
+    `resources nodes` before multi-node GPU jobs that need whole 8-GPU nodes.
+    Valid `--quota gpu,cpu,mem` triples live under each workload group:
+    `notebook quota`, `job quota`, `hpc quota`, `ray quota`, and `serving quota`.
 
     \b
     Examples:
-        inspire resources specs --usage notebook --workspace CPU资源空间
-        inspire resources specs --usage job --workspace 分布式训练空间 --group GPUA
-        inspire resources list --all --include-cpu
-        inspire resources nodes --min-nodes 2 --group GPUA
+        inspire job quota --workspace 分布式训练空间 --group GPUA
+        inspire resources availability --workspace all --include-cpu
+        inspire resources nodes --workspace 分布式训练空间 --min-nodes 2 --group GPUA
     """
     pass
 
 
-resources.add_command(list_resources)
+resources.add_command(availability_resources)
 resources.add_command(list_nodes)
-resources.add_command(list_specs)
