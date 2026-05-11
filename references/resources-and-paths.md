@@ -60,9 +60,9 @@ GPU 型号由 workspace 和 compute group 决定，不写进三元组。三元�
 
 申请资源前先查实时空余，再按真实需求申请。不要因为保守猜测主动缩小规模；只有调度语义或实时空余明确不足时才降档。项目点券通常是项目组级整体限制，个人日常调用算力一般不把它作为首要瓶颈。
 
-## 5. 联网边界
+## 5. 公网与内部源边界
 
-联网不是全平台默认能力。`分布式训练空间` 多数场景只适合读取共享盘和运行训练，不适合临时 `git clone`、访问外部数据源或下载 Hugging Face 权重。
+联网不是全平台默认能力。先区分公网和 平台内部源：`git clone`、外部数据源和 Hugging Face 权重通常需要公网；PIP、Apt、Conda、npm、Maven、Docker Harbor、OSS、DNS 和 NTP 这类平台内部源通常不等同于公网。
 
 需要公网下载时，直接在 `CPU资源空间` 选可上网 CPU compute group 起 notebook。具体组名和 `--quota` 以 `resources specs` 实时结果为准，日常 notebook 准备盒通常从 `CPU资源-2` 这类 CPU 组开始：
 
@@ -82,7 +82,7 @@ inspire notebook exec prep-box --cwd me:<repo> "git pull && pip install -r requi
 | 写入共享盘 | 数据集、权重、checkpoint、预处理产物、repo 工作区 |
 | 保存为镜像 | Python / system 依赖、Slurm / Ray runtime、服务启动环境 |
 
-`分布式训练空间` 不可上网时，不要在目标 GPU notebook / job 里反复尝试公网下载；先回到 `CPU资源空间` 的可上网 CPU notebook 准备共享盘内容或镜像，再提交目标任务。
+`分布式训练空间` 不可上网时，不要在目标 GPU notebook / job 里反复尝试公网下载；先回到 `CPU资源空间` 的可上网 CPU notebook 准备共享盘内容或镜像，再提交目标任务。只缺内部源覆盖的依赖或镜像时，可以直接在目标 GPU notebook 里配置内部源并验证，不必先绕回可上网区。
 
 平台内部源和公网不是一回事。即使 compute group 没有公网，内部源通常仍可访问；安装包、补系统依赖、拉内部镜像或访问内部对象存储前，先按下面的入口判断内部源是否可用：
 
@@ -97,6 +97,8 @@ inspire notebook exec prep-box --cwd me:<repo> "git pull && pip install -r requi
 | DNS / NTP | `10.252.176.10`、`10.252.176.11`；`ntp.sii.shaipower.online` |
 
 Apt 的黑盒用法是改 `/etc/apt/sources.list`、`sudo apt-get update`、再 `sudo apt-get install <pkg>`。如果镜像是 `jammy`、`noble` 或其它发行版，不要机械粘贴其它发行版的源行，先确认镜像 codename 和内部源是否有对应路径。
+
+在 notebook 里用内部源跑通依赖后，仍要用 `inspire image save` 保存成镜像，避免后续 workload 每次启动都重新安装。`image save` 会触发一段中等时长的镜像保存过程；保存过程中不可操作该 notebook；保存完毕后 notebook 不会被自动停止，仍可继续连接和使用。
 
 ## 6. 远端路径作用域
 
