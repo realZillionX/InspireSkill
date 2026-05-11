@@ -33,10 +33,10 @@ def serving() -> None:
         inspire model versions my-model --workspace 分布式训练空间
         inspire serving configs --workspace 分布式训练空间
         inspire serving create --name demo --model my-model --workspace 分布式训练空间 --project CI-情境智能 --group GPU组-B --quota 1,18,200 --image serve-base:v1 --command "python serve.py" --port 8000 --dry-run
-        inspire serving list
-        inspire serving status <serving-name>
-        inspire serving delete <serving-name>
-        inspire serving metrics <serving-name> --window 30m
+        inspire serving list --workspace 分布式训练空间
+        inspire serving status <serving-name> --workspace 分布式训练空间
+        inspire serving delete <serving-name> --workspace 分布式训练空间
+        inspire serving metrics <serving-name> --workspace 分布式训练空间 --window 30m
     """
 
 
