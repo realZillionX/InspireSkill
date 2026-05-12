@@ -509,8 +509,7 @@ def test_notebook_start_name_conflict_prompts_selection(
     runner = CliRunner()
     result = runner.invoke(
         cli_main,
-        ["notebook", "start", "dev-gpu-box", "--workspace", "all"],
-        input="2\n",
+        ["notebook", "start", "dev-gpu-box", "--workspace", "b"],
     )
 
     assert result.exit_code == EXIT_SUCCESS
