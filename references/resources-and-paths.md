@@ -64,7 +64,7 @@ GPU 型号由 workspace 和 compute group 决定，不写进三元组。三元�
 
 ## 5. 公网与内部源边界
 
-联网不是全平台默认能力。先区分公网和 平台内部源：`git clone`、外部数据源和 Hugging Face 权重通常需要公网；PIP、Apt、Conda、npm、Maven、Docker Harbor、OSS、DNS 和 NTP 这类平台内部源通常不等同于公网。
+联网不是全平台默认能力。先区分公网和 平台内部源：`git clone`、外部数据源和 Hugging Face 权重通常需要公网；PIP、Apt、Conda、npm、Maven、Docker 镜像仓库、OSS 和 NTP 这类平台内部源通常不等同于公网。
 
 需要公网下载时，直接在 `CPU资源空间` 选可上网 CPU compute group 起 notebook。具体组名和 `--quota` 以 `notebook quota` 实时结果为准，日常 notebook 准备盒通常从 `CPU资源-2` 这类 CPU 组开始：
 
@@ -86,19 +86,71 @@ inspire notebook exec prep-box --cwd me:<repo> "git pull && pip install -r requi
 
 `分布式训练空间` 不可上网时，不要在目标 GPU notebook / job 里反复尝试公网下载；先回到 `CPU资源空间` 的可上网 CPU notebook 准备共享盘内容或镜像，再提交目标任务。只缺内部源覆盖的依赖或镜像时，可以直接在目标 GPU notebook 里配置内部源并验证，不必先绕回可上网区。
 
-平台内部源和公网不是一回事。即使 compute group 没有公网，内部源通常仍可访问；安装包、补系统依赖、拉内部镜像或访问内部对象存储前，先按下面的入口判断内部源是否可用：
+平台内部源和公网不是一回事。即使 compute group 没有公网，内部源通常仍可访问；安装包、补系统依赖、拉内部镜像或访问内部对象存储前，先按下面的入口判断内部源是否可用。下表只记录 Agent 需要执行的内部入口；上游镜像和完整背景不要写进日常任务说明。
 
 | 类型 | 地址 / 用法 |
 | --- | --- |
-| PIP | `pip install <pkg> -i http://nexus.sii.shaipower.online/repository/pypi/simple --trusted-host nexus.sii.shaipower.online` |
-| PIP 永久配置 | `pip config set global.index-url http://nexus.sii.shaipower.online/repository/pypi/simple`；再设 `pip config set global.trusted-host nexus.sii.shaipower.online` |
-| Apt | `http://nexus.sii.shaipower.online/repository/ubuntu/`；实际镜像要匹配自己的 Ubuntu codename |
-| Conda | `http://nexus.sii.shaipower.online/repository/anaconda/main` |
-| npm / Maven | `http://nexus.sii.shaipower.online/repository/npm/`、`http://nexus.sii.shaipower.online/repository/maven/` |
-| Docker / OSS | `harbor.sii.edu.cn`、`oss.sii.edu.cn` |
-| DNS / NTP | `10.252.176.10`、`10.252.176.11`；`ntp.sii.shaipower.online` |
+| PIP / PyPI | `http://nexus.sii.shaipower.online/repository/pypi/simple/`；`pip download` 场景可用 `http://nexus.sii.shaipower.online/repository/pypi_proxy/simple/` |
+| PyTorch wheels | `http://nexus.sii.shaipower.online/repository/pytorch/whl/cu126` |
+| Conda | `http://nexus.sii.shaipower.online/repository/anaconda/pkgs/main`；`conda-forge`、`bioconda`、`menpo`、`pytorch` 等 channel 走 `http://nexus.sii.shaipower.online/repository/anaconda/cloud` |
+| Ubuntu Apt | `http://nexus.sii.shaipower.online/repository/ubuntu/`；按镜像 codename 选择 `plucky`、`jammy`、`focal` 或 `xenial` |
+| Debian 12 Apt | `http://nexus.sii.shaipower.online/repository/debian/`、`http://nexus.sii.shaipower.online/repository/debian-security` |
+| ROS / OpenEuler / NVIDIA CUDA | `http://nexus.sii.shaipower.online/repository/ros/`、`http://nexus.sii.shaipower.online/repository/openeuler/`、`http://nexus.sii.shaipower.online/repository/nvidia-cuda/` |
+| npm / Node.js | `http://nexus.sii.shaipower.online/repository/npm_proxy/`、`http://nexus.sii.shaipower.online/repository/nodejs/` |
+| Maven | `http://nexus.sii.shaipower.online/repository/maven-proxy/` |
+| Rust / Cargo | `http://nexus.sii.shaipower.online/repository/rustup/rustup`、`http://nexus.sii.shaipower.online/repository/rustup` |
+| Ruby | `http://nexus.sii.shaipower.online/repository/ruby/` |
+| Docker 镜像仓库 | `docker-qb.sii.edu.cn`、`docker-qbsandbox.sii.edu.cn`、`docker-t.sii.edu.cn` |
+| OSS | `oss-nat.sii.edu.cn:8009` |
+| NTP | `ntp0.sii.shaipower.online`、`ntp1.sii.shaipower.online` |
 
-Apt 的黑盒用法是改 `/etc/apt/sources.list`、`sudo apt-get update`、再 `sudo apt-get install <pkg>`。如果镜像是 `jammy`、`noble` 或其它发行版，不要机械粘贴其它发行版的源行，先确认镜像 codename 和内部源是否有对应路径。
+常用快速配置：
+
+```bash
+pip3 config set global.index-url http://nexus.sii.shaipower.online/repository/pypi/simple/
+pip3 config set global.trusted-host nexus.sii.shaipower.online
+npm config set registry http://nexus.sii.shaipower.online/repository/npm_proxy/
+```
+
+PyTorch 单独装 CUDA wheel 时，不要走外部 `download.pytorch.org`：
+
+```bash
+pip install torch torchvision torchaudio \
+  --index-url http://nexus.sii.shaipower.online/repository/pytorch/whl/cu126 \
+  --trusted-host nexus.sii.shaipower.online
+```
+
+Conda 需要写完整 channel 映射，避免只替换一个 URL 后仍回源到外网：
+
+```bash
+cat > ~/.condarc <<'EOF'
+offline: false
+ssl_verify: false
+show_channel_urls: yes
+channels:
+  - conda-forge
+  - bioconda
+  - menpo
+  - pytorch
+  - http://nexus.sii.shaipower.online/repository/anaconda/pkgs/main
+  - http://nexus.sii.shaipower.online/repository/anaconda/pkgs/free
+  - http://nexus.sii.shaipower.online/repository/anaconda/pkgs/r
+  - http://nexus.sii.shaipower.online/repository/anaconda/pkgs/msys2
+default_channels:
+  - http://nexus.sii.shaipower.online/repository/anaconda/pkgs/main
+  - http://nexus.sii.shaipower.online/repository/anaconda/pkgs/r
+  - http://nexus.sii.shaipower.online/repository/anaconda/pkgs/msys2
+custom_channels:
+  conda-forge: http://nexus.sii.shaipower.online/repository/anaconda/cloud
+  msys2: http://nexus.sii.shaipower.online/repository/anaconda/cloud
+  bioconda: http://nexus.sii.shaipower.online/repository/anaconda/cloud
+  menpo: http://nexus.sii.shaipower.online/repository/anaconda/cloud
+  pytorch: http://nexus.sii.shaipower.online/repository/anaconda/cloud
+EOF
+conda clean -i
+```
+
+Apt 的黑盒用法是改 `/etc/apt/sources.list`、`sudo apt-get update`、再 `sudo apt-get install <pkg>`。如果镜像是 `jammy`、`focal`、`plucky`、`xenial`、`bookworm` 或其它发行版，不要机械粘贴其它发行版的源行，先确认镜像 codename 和内部源是否有对应路径。
 
 在 notebook 里用内部源跑通依赖后，仍要用 `inspire image save` 保存成镜像，避免后续 workload 每次启动都重新安装。`image save` 会触发一段中等时长的镜像保存过程；保存过程中不可操作该 notebook；保存完毕后 notebook 不会被自动停止，仍可继续连接和使用。
 
