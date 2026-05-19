@@ -9,12 +9,12 @@ from inspire.config.schema_models import (
     _parse_list,
 )
 
-# SSH bootstrap has no user-configurable knobs: rtunnel and Ubuntu 24.04 sshd
-# come from the global_public offline kit at
+# SSH bootstrap has no user-configurable knobs: rtunnel comes from the
+# global_public offline kit at
 # /inspire/hdd/global_public/inspire-skill-bootstrap/v1/ (see
-# inspire.platform.web.browser_api.rtunnel.INSPIRE_BOOTSTRAP_ROOT). Ubuntu
-# 22.04 sshd is a temporary compatibility exception and uses the platform internal
-# Ubuntu apt mirror when install/downgrade is required.
+# inspire.platform.web.browser_api.rtunnel.INSPIRE_BOOTSTRAP_ROOT). OpenSSH
+# install/correction uses the platform internal Ubuntu apt mirror selected from the
+# container's Ubuntu codename.
 SSH_OPTIONS: list[ConfigOption] = []
 
 TUNNEL_OPTIONS: list[ConfigOption] = [
