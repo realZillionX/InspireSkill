@@ -68,6 +68,28 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 | `GET` | `{prefix}/project/{project_id}` | 项目详情（预算 / 子项目 / 创建人 / 优先级） | `browser_api.projects.get_project_detail` |
 | `GET` | `{prefix}/project/owners` | 项目 owner 清单（平台表单字段） | `browser_api.projects.list_project_owners` |
 
+### 文件页 / 项目目录
+
+Web UI 左侧“文件”页是 `/jobs/files?spaceId=<workspace>&folderPath=<path>`。它分两层取事实：先用 Browser API 查有哪些存储和顶层目录，再用 SFTPGo/WebDAV 读取某个具体目录内的文件。项目 path alias 的 `<topic>` 和 `<path-user>` 来自这里的 `directory` 字段，而不是登录账号、`account_key` 或 `train_job/workdir`。
+
+| 方法 | 路径 | 用途 | CLI 引用 |
+| --- | --- | --- | --- |
+| `POST` | `{prefix}/file/get_system_storage_type_list` | 文件页存储类型列表。body: `{filter:{workspace_id}}`；返回 `data.system_storages[]`，单条含 `name`、`cluster_id`、`is_primary`。2026-05-28 Chrome 抓包和 live probe 对齐，分布式训练空间返回 `hdd`、`ssd`、`qb-ilm`、`qb-ilm2`、`hdd2` 及若干 `share-*` 存储 | `browser_api.files.list_system_storage_types` |
+| `POST` | `{prefix}/file/dir/list` | 文件页左侧目录树。body: `{filter:{workspace_id,system_storage_type,cluster_id,name}}`，其中 `name` 是目录分类：`global_public`、`global_user`、`project`、`user` 等。项目目录返回 `data.files[]`，单条含 `name`、`directory`、`is_share`；例如同一项目会同时返回 `/inspire/hdd/project/<topic>/public` 和 `/inspire/hdd/project/<topic>/<path-user>` | `browser_api.files.list_file_directories`；`browser_api.files.list_project_file_directories`；`inspire init` 的 path alias 发现 |
+| `POST` | `{prefix}/file/sftpgo/connection_info` | 为浏览器侧 WebDAV 操作换取连接信息。body: `{storage_name}`，可选 `{usage}`；返回 `data.address`、`data.auth`、`data.webdav_port`。`auth` 是 WebDAV Basic opaque 值，普通 CLI 输出不展示 | `browser_api.files.get_sftpgo_connection_info` |
+
+文件页的目录事实有几个边界：
+
+- `project/list` 和 `project/list_v2` 返回项目 `en_name`，通常等于共享盘路径里的 `<topic>`；`file/dir/list` 返回的 `directory` 是共享盘目录事实。CLI 发现 path alias 时优先用项目 `en_name` 对齐目录里的 `<topic>`，再用项目显示名兜住同名目录组。
+- `global_user` / 项目个人目录里的 `<path-user>` 是平台共享盘目录名，可能是 `tongjingqi-CZXS25110029` 这类值；登录账号 `253108120116` 只表示身份，不表示文件夹名。
+- 非 `share-*` 存储的具体文件列表由前端先调用 `file/sftpgo/connection_info`，再对 `file-server.sii.edu.cn:<webdav_port>/<directory>/` 发 WebDAV `PROPFIND Depth:1`。返回 XML 由前端转换为 `name`、`is_dir`、`size`、`updated_at`、`creator`、`my_permission` 等字段。
+
+Chrome bundle 还定义了这些文件操作入口，当前 CLI 不封装 destructive 文件操作；维护时先做受控 smoke 再进入端点清单：
+
+- `POST {prefix}/file/list`：NFS 分支的文件列表，前端传 `{filter:{directory,cluster_id}}`；2026-05-28 对当前 `<platform-host>` 直接探测返回 404，实际 `hdd` 页面走 WebDAV。
+- `POST {prefix}/file/create_dir` / `delete` / `update_name`：NFS 分支的新建目录、删除、重命名；非 NFS 分支对应 WebDAV `MKCOL`、`DELETE`、`MOVE`。
+- `POST {prefix}/audit/security/apply`、`POST /api/v2/audit?Action=DirectoryFileMount`、`POST /api/v2/project?Action=listMountProjects`：文件分享 / 挂载申请相关入口；当前只从 bundle 确认请求形状，未做 destructive smoke。
+
 ### Notebook
 
 | 方法 | 路径 | 用途 | CLI 引用 |
@@ -110,7 +132,7 @@ OpenAPI 这侧只有 `train_job/{create,detail,stop}`。**`list` 和事件都只
 | `POST` | `{prefix}/train_job/delete` | 永久删训练任务条目（destructive；**OpenAPI 无对应端点**）。body `{"job_id": <id>}`——2026-04-21 实测成功（`code:0`）；注意这是 train_job 域里唯一一个 POST-delete，notebook / hpc 那边都是 REST `DELETE /<res>/{id}`。 | `browser_api.jobs.delete_job`；`inspire job delete` |
 | `POST` | `{prefix}/train_job/detail` | Browser API 侧详情（与 OpenAPI `/openapi/v1/train_job/detail` 平行，返回字段一致）。前端 `/jobs/distributedTrainingDetail/{id}` 页在用 | `browser_api.jobs.get_job_detail`；`inspire job status` 辅助路径 |
 | `POST` | `{prefix}/train_job/users` | 当前 workspace 里哪些账号在用资源（共用配额时判断占用方） | `browser_api.jobs.list_job_users` |
-| `POST` | `{prefix}/train_job/workdir` | 任务的 train_job_workdir 字段；返回值形如 `/inspire/<tier>/project/<topic>/<path-user>`，`inspire init` 用它解析 project topic 和共享盘个人目录名 | `browser_api.jobs.get_train_job_workdir` |
+| `POST` | `{prefix}/train_job/workdir` | 任务视角的 `train_job_workdir` 字段；返回值形如 `/inspire/<tier>/project/<topic>/<path-user>`。该字段不是文件系统目录目录的权威来源，`inspire init` 的 path alias 发现以文件页 `file/dir/list` 为准 | `browser_api.jobs.get_train_job_workdir` |
 | `POST` | `{prefix}/train_job/job_event_list` | **Job-level K8s 事件**（body: `{jobId:<id>}`；`Unschedulable` / `Pulling` / `Started` / `FailedCreate` / `SetPodTemplateSchedulerName` 等）。返回字段含 `type`/`reason`/`message`/`from`/`first_timestamp`/`last_timestamp`/`object_id`/`object_type`/`age`。 | `browser_api.jobs.list_job_events`；`inspire job events <name>` |
 | `POST` | `{prefix}/train_job/instance_list` | 该任务的 pod 实例。平台 body: `{jobId, page_num, page_size}`；CLI 封装用 `limit` 映射到第一页 `page_size`。 | `browser_api.jobs.list_job_instances`；`inspire job instances <name> --workspace <workspace> --limit <N>` / `job shell` / `job logs` |
 | `POST` | `{prefix}/train_job/events/list` | **Per-instance 事件**（按 pod 名查询）。body 形如 `{page_num, page_size, filter:{object_type:"instance", object_ids:[<pod>], start_last_timestamp, end_last_timestamp}}`。返回 scheduler / kubelet 视角事件（`FailedScheduling`/`Scheduled`/`Pulled`/`Started`），对诊断具体调度失败原因更有用 | `browser_api.jobs.list_job_instance_events`；`inspire job events <name> --instance <pod>` |
