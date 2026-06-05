@@ -778,6 +778,107 @@ def test_job_list_web_name_search_scans_all_workspaces(
     assert {"ws-main", "ws-train"} <= scanned
 
 
+def test_job_list_active_queries_only_active_platform_statuses(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    patch_config_and_auth(monkeypatch, tmp_path)
+
+    from importlib import import_module
+
+    job_commands_module = import_module("inspire.cli.commands.job.job_commands")
+    jobs_module = import_module("inspire.platform.web.browser_api.jobs")
+    JobInfo = jobs_module.JobInfo
+
+    class FakeSession:
+        workspace_id = "ws-main"
+        all_workspace_ids = ["ws-main", "ws-train"]
+        all_workspace_names = {
+            "ws-main": "Main Workspace",
+            "ws-train": "Training Workspace",
+        }
+        storage_state = {"cookies": [{"name": "session", "value": "ok"}]}
+
+    calls: list[dict[str, Any]] = []
+
+    monkeypatch.setattr(job_commands_module, "get_web_session", lambda: FakeSession())
+    monkeypatch.setattr(
+        browser_api_module,
+        "get_current_user",
+        lambda session=None: {"id": "user-me"},  # noqa: ARG005
+    )
+
+    def _job(name: str, status: str, workspace_id: str) -> JobInfo:
+        return JobInfo(
+            job_id=TEST_JOB_ID,
+            name=name,
+            status=status,
+            command="bash train.sh",
+            created_at="2026-06-05T10:00:00",
+            finished_at=None,
+            created_by_name="Chen Ke",
+            created_by_id="user-me",
+            project_id="project-1",
+            project_name="CQ Project",
+            compute_group_name="GPUA-3",
+            gpu_type="NVIDIA GPUA",
+            gpu_count=8,
+            instance_count=1,
+            priority=10,
+            workspace_id=workspace_id,
+        )
+
+    def fake_list_jobs(
+        workspace_id=None,
+        created_by=None,
+        status=None,
+        keyword=None,
+        page_num=1,
+        page_size=100,
+        session=None,
+    ):  # noqa: ARG001
+        calls.append(
+            {
+                "workspace_id": workspace_id,
+                "created_by": created_by,
+                "status": status,
+                "keyword": keyword,
+                "page_num": page_num,
+                "page_size": page_size,
+            }
+        )
+        if status is None:
+            return (
+                [_job("old-finished-job", "job_succeeded", workspace_id or "ws-main")],
+                1,
+            )
+        if status == "job_running" and workspace_id == "ws-train":
+            return ([_job("running-job", "job_running", "ws-train")], 1)
+        if status == "job_queuing" and workspace_id == "ws-main":
+            return ([_job("queued-job", "job_queuing", "ws-main")], 1)
+        return ([], 0)
+
+    monkeypatch.setattr(browser_api_module, "list_jobs", fake_list_jobs)
+
+    runner = CliRunner()
+    result = runner.invoke(
+        cli_main,
+        ["--json", "job", "list", "--workspace", "all", "--active"],
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.output)
+    names = {row["name"] for row in payload["data"]["jobs"]}
+    assert names == {"running-job", "queued-job"}
+    queried_statuses = {call["status"] for call in calls}
+    assert queried_statuses == {
+        "job_pending",
+        "job_creating",
+        "job_queuing",
+        "job_running",
+    }
+    assert None not in queried_statuses
+
+
 def test_job_list_human_output_hides_raw_ids_and_name_search_ignores_job_id(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
