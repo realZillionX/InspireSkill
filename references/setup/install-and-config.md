@@ -60,11 +60,13 @@ inspire config check
 
 `inspire account add` 会询问平台登录 username、password、base URL 和代理。username 必须是登录 ID，不是网页右上角中文显示名。配置写入 `~/.inspire/accounts/<name>/config.toml`。
 
-需要代理访问、但本机 代理客户端 能转发 `<platform-domain>` 时，代理填本机 mixed port：
+需要代理访问、但本机 代理客户端 能转发 `<platform-domain>` 时，代理填本机 local proxy port。端口以本机 代理客户端 设置为准，下面只用 `<port>` 作为示例：
 
 ```text
 http://127.0.0.1:<port>
 ```
+
+能直连平台网络时，账号 proxy 可以留空；如果想复用同一套 本地代理 配置，就仍然填本机 mixed port，然后在 本地代理 的 `Proxy` 组里选择 `DIRECT`。
 
 CLI 不需要 shell 里的 `http_proxy`、`INSPIRE_FORCE_PROXY`、`INSPIRE_PLAYWRIGHT_PROXY` 之类一次性环境变量；账号级 proxy 就是标准入口。
 
