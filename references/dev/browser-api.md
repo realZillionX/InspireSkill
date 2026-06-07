@@ -15,7 +15,7 @@
 
 **经验法则**：
 
-- 能在 OpenAPI 上做且与当前页面合同一致的才走 OpenAPI（`job` / `hpc` 的 create / detail / stop）。`inference_servings` 虽有旧 OpenAPI helper，但当前 `serving` CLI 按网页真实请求走 Browser API：`mirror_id`、`resource_spec_price`、RESTful detail、v2 stop/start Action。
+- 能在 OpenAPI 上做且与当前页面合同一致的才走 OpenAPI（`job` / `hpc` 的 create / detail / stop）。`notebook create`、Ray 和当前 serving 创建表单都按网页真实请求走 Browser API；`inference_servings` 虽有旧 OpenAPI helper，但当前 `serving` CLI 使用 Browser API：`mirror_id`、`resource_spec_price`、RESTful detail、v2 stop/start Action。
 - **观测性接口**（列表 / 事件 / 可用量 / 预算 / 镜像管理）**只能走 Browser API**。CLI 里 `inspire job list` / `inspire hpc list` / `inspire image *` / `inspire resources *` 全部走 Browser API；项目管理相关接口也在 Browser API 侧。
 - 探测 OpenAPI 是否存在某端点：CLI 会 404，这时回头看 Browser API 有没有。
 
@@ -94,7 +94,7 @@ Chrome bundle 还定义了这些文件操作入口，当前 CLI 不封装 destru
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/notebook/create` | 建 notebook 实例 | `browser_api.notebooks.create_notebook`；`inspire notebook create` |
+| `POST` | `{prefix}/notebook/create` | 建 notebook 实例。body 必须是 Web UI 同款扁平字段：`workspace_id`、`name`、`project_id`、`project_name`、`auto_stop`、`allow_ssh:true`、`mirror_id`、`mirror_url`、`logic_compute_group_id`、`quota_id`、`cpu_count`、`gpu_count`、`memory_size`、`shared_memory_size`，GPU 场景带 `resource_spec_price:{cpu_type,cpu_count,gpu_type,gpu_count,memory_size_gib,logic_compute_group_id,quota_id}`，可选 `task_priority` 和 `node_id`。`node_id` 是网页表单选择的节点名，例如 `gpu-node-01`，不是 OpenAPI 字段；省略时由调度器放置。 | `browser_api.notebooks.create_notebook`；`inspire notebook create --node <NODE_NAME>` |
 | `POST` | `{prefix}/notebook/operate` | **只启停，不删除**。body 字段是 `operation`，enum 实测只认 `START` / `STOP`——`DELETE` / `REMOVE` / `DESTROY` / `TERMINATE` / `KILL` / `ARCHIVE` 等 proto 一律拒绝（`code:100002 invalid value for enum field operation`）。删除不走这条，走下一行的 REST DELETE。 | `browser_api.notebooks.start_notebook` / `stop_notebook`；`inspire notebook start/stop` |
 | `DELETE` | `{prefix}/notebook/{id}` | 永久删 notebook 条目（REST 风格，与 `DELETE /image/{id}` 同构）。空 body。2026-04-21 实测返回 `code:0 success`。destructive——UI 里的条目也一并消失。 | `browser_api.notebooks.delete_notebook`；`inspire notebook delete` |
 | `POST` | `{prefix}/notebook/list` | 列 notebook。body 含 `workspace_id / page / page_size / filter_by:{keyword, user_id[], logic_compute_group_id[], status[], mirror_url[]} / order_by` | `notebook_lookup._list_notebooks_for_workspace`；notebook name resolver |
@@ -354,6 +354,8 @@ LLM 专属部署不是 `CUSTOM`。网页用 `inference_serving_type` 区分：�
 ### Jupyter / 终端代理
 
 Browser API 还代理 Jupyter Lab 和 WebSocket 终端，用来 bootstrap notebook SSH / rtunnel。这个 bootstrap flow 被 `inspire notebook ssh <name>`、`inspire notebook connection refresh <name>`、`inspire notebook ssh-config <name>` 和 OpenSSH `ProxyCommand` 背后的 `inspire notebook ssh-proxy <name>` 复用；旧的 `inspire notebook ssh connect` 只是兼容入口。
+
+Notebook Web IDE 入口是前端页面 `GET /ide?notebook_id=<id>`，不是 JSON API。`inspire notebook url` 只输出这个浏览器入口。`inspire notebook vscode-proxy-suffix` 和 `notebook proxy-url` 会用 Playwright 打开入口页，从 iframe / 页面 URL 中读取当前容器的网关路径 `/ws-.../project-.../user-.../vscode/<runtime>/<token>`；这个 token 不由 notebook detail API 暴露，生命周期跟容器运行实例绑定。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |

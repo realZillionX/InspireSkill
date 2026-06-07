@@ -221,8 +221,7 @@ SKILL.md 装完是一份**通用 playbook**。日常 workspace 基本就是 `CPU
 - [references/dev/openapi.md](references/dev/openapi.md) — CLI 维护参考：公开提交接口合约。
 - [references/dev/browser-api.md](references/dev/browser-api.md) — CLI 维护参考：网页会话接口合约。
 - [references/resources-and-paths.md](references/resources-and-paths.md) — 实时资源、规格三元组、共享盘作用域、存储池和项目路径。
-- [references/notebook.md](references/notebook.md) — Notebook 创建、连接、远程执行、传文件和基底环境准备。
-- [references/notebook-service-proxy.md](references/notebook-service-proxy.md) — Notebook 容器内 HTTP 服务的 proxy URL、SDK base URL 和安全边界。
+- [references/notebook.md](references/notebook.md) — Notebook 创建、连接、远程执行、传文件、基底环境准备和容器内 HTTP 服务暴露。
 - [references/compute-workloads.md](references/compute-workloads.md) — GPU job、CPU HPC、Ray、serving 的适用边界、调度语义和示例。
 - [references/workflows.md](references/workflows.md) — CPU 准备、数据处理、分布式训练三阶段项目流程。
 - [`cli/`](cli/) — CLI 源码；入口 `cli/inspire/cli/main.py`。
