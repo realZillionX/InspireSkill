@@ -4,20 +4,20 @@
 >
 > **状态**：非官方、无公开合约、平台侧可随时变更。本文档基于 InspireSkill CLI 侧 [`cli/inspire/platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) 的封装、受控 live smoke、前端抓包和 SPA bundle 检查整理。任何变动以当前前端真实请求和 `inspire --debug <cmd>` 观察到的实际流量为准。
 
-## 为什么同时存在 Browser API 和 OpenAPI？
+## 为什么以 Browser API 为事实源？
 
-平台对外给了两条调用链路，**覆盖面差距很大**：
+CLI 现在只保留前端同款 Browser API 调用链路。旧的 token 公开接口包和相关配置项已经从仓库删除；维护平台接口时，不再把旧公开接口当作 fallback 或并行事实源。
 
-| 链路 | Prefix（默认） | 认证 | CLI 侧封装 | 对外承诺 |
+| 链路 | Prefix（默认） | 认证 | CLI 侧封装 | 维护口径 |
 | --- | --- | --- | --- | --- |
-| **OpenAPI** | `/openapi/v1` | Bearer token (username/password → `/auth/token` 换得) | [`platform/openapi/`](../../cli/inspire/platform/openapi/) | 公开合约，覆盖 train_job / hpc_jobs / inference_servings 的旧 `create / detail / stop` + `cluster_nodes/list`；serving CLI 以当前 Web UI Browser API 为准 |
-| **Browser API** | `/api/v1` | 前端 SSO session cookie（Keycloak），需要 `Referer` 指向对应页面 | [`platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) | 非公开，但**暴露得比 OpenAPI 全得多** —— 列任务 / 事件查询 / 镜像 CRUD / 资源价格 / 计算组可用量都走这里 |
+| **Browser API v1** | `/api/v1` | 前端 SSO session cookie（Keycloak），需要 `Referer` 指向对应页面 | [`platform/web/browser_api/`](../../cli/inspire/platform/web/browser_api/) | notebook、image、project、resources、models、serving、旧版 list/detail/events/logs 等主要接口 |
+| **Browser API v2 Action** | `/api/v2/<domain>?Action=<Action>` | 同上 | 同上 | 当前前端训练任务、HPC、Ray、notebook 等页面正在迁移到的 Action 风格接口 |
 
 **经验法则**：
 
-- 能在 OpenAPI 上做且与当前页面合同一致的才走 OpenAPI（`job` / `hpc` 的 create / detail / stop）。`notebook create`、Ray 和当前 serving 创建表单都按网页真实请求走 Browser API；`inference_servings` 虽有旧 OpenAPI helper，但当前 `serving` CLI 使用 Browser API：`mirror_id`、`resource_spec_price`、RESTful detail、v2 stop/start Action。
-- **观测性接口**（列表 / 事件 / 可用量 / 预算 / 镜像管理）**只能走 Browser API**。CLI 里 `inspire job list` / `inspire hpc list` / `inspire image *` / `inspire resources *` 全部走 Browser API；项目管理相关接口也在 Browser API 侧。
-- 探测 OpenAPI 是否存在某端点：CLI 会 404，这时回头看 Browser API 有没有。
+- 当前 CLI 的平台事实都应来自 Browser API 或前端 bundle / Chrome Network / `inspire --debug` 观察到的真实请求。不要新增 token 公开接口 helper。
+- `job create/status/stop`、`hpc create/status/stop` 已切到 v2 Action API；`job list/delete/events/instances/logs` 和部分 HPC 观测仍保留 v1 Browser API wrapper，因为前端和现有平台仍提供这些路径。
+- **观测性接口**（列表 / 事件 / 可用量 / 预算 / 镜像管理）全部按 Browser API 维护。CLI 里 `inspire job list` / `inspire hpc list` / `inspire image *` / `inspire resources *` / 项目管理相关接口都在 Browser API 侧。
 
 ## 认证模型
 
@@ -94,7 +94,7 @@ Chrome bundle 还定义了这些文件操作入口，当前 CLI 不封装 destru
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/notebook/create` | 建 notebook 实例。body 必须是 Web UI 同款扁平字段：`workspace_id`、`name`、`project_id`、`project_name`、`auto_stop`、`allow_ssh:true`、`mirror_id`、`mirror_url`、`logic_compute_group_id`、`quota_id`、`cpu_count`、`gpu_count`、`memory_size`、`shared_memory_size`，GPU 场景带 `resource_spec_price:{cpu_type,cpu_count,gpu_type,gpu_count,memory_size_gib,logic_compute_group_id,quota_id}`，可选 `task_priority` 和 `node_id`。`node_id` 是网页表单选择的节点名，例如 `gpu-node-01`，不是 OpenAPI 字段；省略时由调度器放置。 | `browser_api.notebooks.create_notebook`；`inspire notebook create --node <NODE_NAME>` |
+| `POST` | `{prefix}/notebook/create` | 建 notebook 实例。body 必须是 Web UI 同款扁平字段：`workspace_id`、`name`、`project_id`、`project_name`、`auto_stop`、`allow_ssh:true`、`mirror_id`、`mirror_url`、`logic_compute_group_id`、`quota_id`、`cpu_count`、`gpu_count`、`memory_size`、`shared_memory_size`，GPU 场景带 `resource_spec_price:{cpu_type,cpu_count,gpu_type,gpu_count,memory_size_gib,logic_compute_group_id,quota_id}`，可选 `task_priority` 和 `node_id`。`node_id` 是前端/后端 create payload 支持的节点名，例如 `gpu-node-01`；省略时由调度器放置。 | `browser_api.notebooks.create_notebook`；`inspire notebook create --node <NODE_NAME>` |
 | `POST` | `{prefix}/notebook/operate` | **只启停，不删除**。body 字段是 `operation`，enum 实测只认 `START` / `STOP`——`DELETE` / `REMOVE` / `DESTROY` / `TERMINATE` / `KILL` / `ARCHIVE` 等 proto 一律拒绝（`code:100002 invalid value for enum field operation`）。删除不走这条，走下一行的 REST DELETE。 | `browser_api.notebooks.start_notebook` / `stop_notebook`；`inspire notebook start/stop` |
 | `DELETE` | `{prefix}/notebook/{id}` | 永久删 notebook 条目（REST 风格，与 `DELETE /image/{id}` 同构）。空 body。2026-04-21 实测返回 `code:0 success`。destructive——UI 里的条目也一并消失。 | `browser_api.notebooks.delete_notebook`；`inspire notebook delete` |
 | `POST` | `{prefix}/notebook/list` | 列 notebook。body 含 `workspace_id / page / page_size / filter_by:{keyword, user_id[], logic_compute_group_id[], status[], mirror_url[]} / order_by` | `notebook_lookup._list_notebooks_for_workspace`；notebook name resolver |
@@ -124,17 +124,22 @@ Chrome bundle 还定义了这些文件操作入口，当前 CLI 不封装 destru
 
 ### 训练任务 (Train Job)
 
-OpenAPI 这侧只有 `train_job/{create,detail,stop}`。**`list` 和事件都只有 Browser API 有。** 此外 Browser API 自己也重复暴露了 `detail`，前端详情页在用。
+当前前端训练任务页面加载的 service bundle 使用 `/api/v2/train?Action=...`：`CreateJobConsole`、`GetJob`、`ListJobs`、`StopJob`、`DeleteJob`、`ListJobInstances`、`ListJobEvents`、`GetJobLog`、`GetJobWorkdir`、`ListJobCreators`。CLI create/detail/list/stop/instances 已使用 v2；delete/events/logs/workdir 仍按现有 v1 Browser API wrapper 维护，直到对应命令迁到 v2。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
-| `POST` | `{prefix}/train_job/list` | 列训练任务；顶层 `keyword` 可做服务端关键词过滤（2026-05 实测，`filter` / `filter_by` 会被 proto 拒） | `browser_api.jobs.list_jobs`；`inspire job list` |
-| `POST` | `{prefix}/train_job/delete` | 永久删训练任务条目（destructive；**OpenAPI 无对应端点**）。body `{"job_id": <id>}`——2026-04-21 实测成功（`code:0`）；注意这是 train_job 域里唯一一个 POST-delete，notebook / hpc 那边都是 REST `DELETE /<res>/{id}`。 | `browser_api.jobs.delete_job`；`inspire job delete` |
-| `POST` | `{prefix}/train_job/detail` | Browser API 侧详情（与 OpenAPI `/openapi/v1/train_job/detail` 平行，返回字段一致）。前端 `/jobs/distributedTrainingDetail/{id}` 页在用 | `browser_api.jobs.get_job_detail`；`inspire job status` 辅助路径 |
+| `POST` | `/api/v2/train?Action=CreateJobConsole` | 创建分布式训练任务。body 是前端提交体：顶层 `name`、`command`、`framework`、`project_id`、`workspace_id`、`logic_compute_group_id`、`task_priority`、`max_running_time_ms`、`framework_config[]`；`framework_config[0]` 含 `image_type`、`image`、`instance_count`、`quota_id`、`cpu`、`gpu_count`、`mem_gi`、`resource_spec_price:{cpu_type,cpu_count,gpu_type,gpu_count,memory_size_gib,logic_compute_group_id,quota_id}`，可选 `shm_gi`、`exclude_nodes`。`exclude_nodes` 是“排除这些 Ready 节点”，候选来自 `ListNodeDimension`，不是 pin 到节点。 | `browser_api.jobs.create_training_job`；`inspire job create --exclude-node <NODE>` / `job batch` |
+| `POST` | `/api/v2/train?Action=GetJob` | 训练任务详情。body: `{job_id}`；响应形状为 `{ResponseMetadata, Result}`，CLI wrapper 返回 `Result`。 | `browser_api.jobs.get_job_detail_v2`；`inspire job logs --follow` polling |
+| `POST` | `/api/v2/train?Action=StopJob` | 停止训练任务。body: `{job_id}`。 | `browser_api.jobs.stop_training_job`；`inspire job stop` |
+| `POST` | `/api/v2/train?Action=ListJobs` | 当前前端列表页 v2 入口。body 支持顶层 `workspace_id`、`page_num`、`page_size`、`created_by`、`keyword`、`status`；`filter` / `filter_by` / `page` / `name` / `statuses` 会被 proto 拒。响应 `Result.jobs[]` / `Result.total`，job row 字段与 v1 list 兼容并额外含 `exclude_nodes`、`node_infos`、`timeline` 等。 | `browser_api.jobs.list_jobs`；`inspire job list` / name resolver |
+| `POST` | `/api/v2/train?Action=ListJobInstances` | 该任务的 pod 实例。body: `{job_id, page_num, page_size}`；只读 probe 也确认 `jobId` 和 `pageNum/pageSize` 可兼容，但 CLI 采用 v2 canonical `job_id` + snake_case 分页。响应 `Result.items[]` / `Result.total`，单条含 `name`、`node`、`instance_status`、`instance_type`、`created_at`、`started_at`、`finished_at`、`running_time_ms`。 | `browser_api.jobs.list_job_instances`；`inspire job instances` / `job shell` / `job logs` |
+| `POST` | `{prefix}/train_job/list` | v1 列表 fallback；顶层 `keyword` 可做服务端关键词过滤（2026-05 实测，`filter` / `filter_by` 会被 proto 拒）。新维护优先看 v2 `ListJobs`。 | 低层 fallback；CLI 主路径已迁 v2 |
+| `POST` | `{prefix}/train_job/delete` | 永久删训练任务条目（destructive）。body `{"job_id": <id>}`——2026-04-21 实测成功（`code:0`）；注意这是 train_job 域里唯一一个 POST-delete，notebook / hpc 那边都是 REST `DELETE /<res>/{id}`。 | `browser_api.jobs.delete_job`；`inspire job delete` |
+| `POST` | `{prefix}/train_job/detail` | v1 详情 fallback。历史前端详情页曾使用；新详情读取维护时优先看 v2 `GetJob` Action。 | `browser_api.jobs.get_job_detail`（低层 fallback） |
 | `POST` | `{prefix}/train_job/users` | 当前 workspace 里哪些账号在用资源（共用配额时判断占用方） | `browser_api.jobs.list_job_users` |
 | `POST` | `{prefix}/train_job/workdir` | 任务视角的 `train_job_workdir` 字段；返回值形如 `/inspire/<tier>/project/<topic>/<path-user>`。该字段不是文件系统目录目录的权威来源，`inspire init` 的 path alias 发现以文件页 `file/dir/list` 为准 | `browser_api.jobs.get_train_job_workdir` |
 | `POST` | `{prefix}/train_job/job_event_list` | **Job-level K8s 事件**（body: `{jobId:<id>}`；`Unschedulable` / `Pulling` / `Started` / `FailedCreate` / `SetPodTemplateSchedulerName` 等）。返回字段含 `type`/`reason`/`message`/`from`/`first_timestamp`/`last_timestamp`/`object_id`/`object_type`/`age`。 | `browser_api.jobs.list_job_events`；`inspire job events <name>` |
-| `POST` | `{prefix}/train_job/instance_list` | 该任务的 pod 实例。平台 body: `{jobId, page_num, page_size}`；CLI 封装用 `limit` 映射到第一页 `page_size`。 | `browser_api.jobs.list_job_instances`；`inspire job instances <name> --workspace <workspace> --limit <N>` / `job shell` / `job logs` |
+| `POST` | `{prefix}/train_job/instance_list` | v1 实例列表 fallback。历史 body 是 `{jobId, page_num, page_size}`；新维护优先看 v2 `ListJobInstances`。 | 低层 fallback；CLI 主路径已迁 v2 |
 | `POST` | `{prefix}/train_job/events/list` | **Per-instance 事件**（按 pod 名查询）。body 形如 `{page_num, page_size, filter:{object_type:"instance", object_ids:[<pod>], start_last_timestamp, end_last_timestamp}}`。返回 scheduler / kubelet 视角事件（`FailedScheduling`/`Scheduled`/`Pulled`/`Started`），对诊断具体调度失败原因更有用 | `browser_api.jobs.list_job_instance_events`；`inspire job events <name> --instance <pod>` |
 | `POST` | `{prefix}/logs/train` | Train job 聚合日志（按 podNames + 时间窗）。body 形如 `{page_size, filter:{podNames:[...], start_timestamp_ms:"...", end_timestamp_ms:"..."}}`；时间戳必须以字符串形式传 epoch-ms。2026-05 实测带 `{field:"time"}` sorter 会被拒，CLI 先不传 sorter 并在客户端排序。 | `browser_api.jobs.list_train_job_logs`；`inspire job logs --source platform` |
 
@@ -142,16 +147,20 @@ OpenAPI 这侧只有 `train_job/{create,detail,stop}`。**`list` 和事件都只
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
+| `POST` | `/api/v2/hpc?Action=CreateJobConsole` | 创建 HPC 任务。body 是前端提交体：顶层 `job_name`、`project_id`、`workspace_id`、`logic_compute_group_id`、可选 `task_priority`、`enable_notification:false`；`sbatch_script` 放 Slurm 层字段（`number_of_tasks`、`cpus_per_task`、`memory_per_cpu:"<n>G"`、`memory_per_node:"<n>G"`、`job_max_time`、`entrypoint` 等）；`slurm_cluster_spec` 放节点层字段（`predef_quota_id`、`cpu`、`mem_gi`、`image`、`image_type`、`instance_count`、`spec_price:{cpu_type,cpu_count,gpu_type,gpu_count,memory_size_gib,logic_compute_group_id,quota_id}`）。 | `browser_api.hpc_jobs.create_hpc_job`；`inspire hpc create` / `hpc batch` |
+| `POST` | `/api/v2/hpc?Action=GetJob` | HPC 详情。body: `{job_id}`；当前前端 service bundle 未显式导出，但 live probe 返回 `ResponseMetadata.Action=GetJob`，CLI wrapper 返回 `Result`。 | `browser_api.hpc_jobs.get_hpc_job_detail`；`inspire hpc status` |
+| `POST` | `/api/v2/hpc?Action=StopJob` | 停止 HPC 任务。body: `{job_id}`。 | `browser_api.hpc_jobs.stop_hpc_job`；`inspire hpc stop` |
+| `POST` | `/api/v2/hpc?Action=ListJobs` | 当前 HPC 前端列表页 v2 入口。CLI 现有 `hpc list` 仍使用 v1 wrapper，后续迁移时应以这条为 Chrome 证据。 | 前端已确认；CLI 暂未迁移 |
 | `POST` | `{prefix}/hpc_jobs/list` | 列当前 workspace 的 HPC 任务 | `browser_api.hpc_jobs.list_hpc_jobs`；`inspire hpc list` |
-| `DELETE` | `{prefix}/hpc_jobs/{id}` | 永久删 HPC 任务条目（REST 风格，与 `DELETE /notebook/{id}` 同构；destructive；**OpenAPI 无对应端点**）。空 body。2026-04-21 实测返回 `code:0 success`。注意：`POST /hpc_jobs/delete` 返 404——前端就是走 REST DELETE。 | `browser_api.hpc_jobs.delete_hpc_job`；`inspire hpc delete` |
-| `GET` | `{prefix}/hpc_jobs/{job_id}` | HPC 任务详情（RESTful 路径；**注意**：不是 `hpc_jobs/detail` + body，那是 OpenAPI 的形态） | `hpc_metrics.get_hpc_metrics` 取 `logic_compute_group_id` |
+| `DELETE` | `{prefix}/hpc_jobs/{id}` | 永久删 HPC 任务条目（REST 风格，与 `DELETE /notebook/{id}` 同构；destructive）。空 body。2026-04-21 实测返回 `code:0 success`。注意：`POST /hpc_jobs/delete` 返 404——前端就是走 REST DELETE。 | `browser_api.hpc_jobs.delete_hpc_job`；`inspire hpc delete` |
+| `GET` | `{prefix}/hpc_jobs/{job_id}` | v1 RESTful 详情 fallback；历史 metrics helper 用它取 `logic_compute_group_id`。新 status 维护时优先看 v2 Action。 | `hpc_metrics.get_hpc_metrics` |
 | `POST` | `{prefix}/hpc_jobs/events/list` | **HPC job-level 事件**。body: `{pageNum:-1, pageSize:200, filter:{object_ids:[<job-id>], object_type:"HPC_JOB"}, sorter:[{field:"last_timestamp", sort:"ascend"}]}`。注意顶层 camelCase（`pageNum`/`pageSize`），filter 内 snake_case。返回字段含 `reason`/`message`/`from`/`first_timestamp`/`last_timestamp`/`event_timestamp`/`age`/`object_id`/`object_type`；**不含 `type`**（区别于 train_job 事件）。 | `browser_api.hpc_jobs.list_hpc_job_events`；`inspire hpc events <name>` |
 | `POST` | `{prefix}/hpc_jobs/instances/list` | HPC pod / component 实例列表。body: `{jobId, page_num, page_size}`；CLI 封装用 `limit` 映射到第一页 `page_size`。返回 `{items,total}`，单条含 `component`、`name`、`node`、`status`、`created_at`、`started_at`、`finished_at`、`running_time_ms` | `browser_api.hpc_jobs.list_hpc_job_instances`；`inspire hpc instances <name> --workspace <workspace> --limit <N>` |
 | `POST` | `{prefix}/logs/hpc` | HPC 聚合日志。body: `{page_size, filter:{podNames:[...], start_timestamp_ms:"...", end_timestamp_ms:"..."}}`；时间戳同 train logs 用字符串 epoch-ms。不要传 `sorter:[{field:"@timestamp"...}]`，实测返回 `code:1600003`，消息为日志排序字段不合法 | `browser_api.hpc_jobs.list_hpc_job_logs` |
 
 ### Ray 任务（弹性计算）
 
-Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：一个 head 节点跑 driver / 调度，加一组或多组 worker；每组 worker 的实例数在 `min_instances` 与 `max_instances` 之间按平台实时负载扩缩。这和训练任务（`train_job`）固定 `instance_count`、HPC（`hpc_jobs`）固定 `number_of_tasks` 的语义完全不同，后端也是单独一套 `ray_job` 域，**OpenAPI 未暴露，只有 Browser API**。CLI 侧封装在 [`browser_api.ray_jobs`](../../cli/inspire/platform/web/browser_api/ray_jobs.py)，对应 `inspire ray create/list/status/stop/delete`。
+Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：一个 head 节点跑 driver / 调度，加一组或多组 worker；每组 worker 的实例数在 `min_instances` 与 `max_instances` 之间按平台实时负载扩缩。这和训练任务（`train_job`）固定 `instance_count`、HPC（`hpc_jobs`）固定 `number_of_tasks` 的语义完全不同，后端也是单独一套 `ray_job` 域。CLI 侧封装在 [`browser_api.ray_jobs`](../../cli/inspire/platform/web/browser_api/ray_jobs.py)，对应 `inspire ray create/list/status/stop/delete`。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
@@ -225,7 +234,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 ### 资源视图 / 监控指标 (`cluster_metric`)
 
-网页 `实例详情 / 资源视图` tab 背后的时间序列端点，**OpenAPI 无对应**。覆盖 notebook / 训练任务 / HPC / 部署服务 / Ray 五种 task 的 8 种利用率指标；CLI 侧已暴露 `inspire notebook|job|hpc|serving metrics`，Ray 指标目前只在底层 Browser API helper 中可用。
+网页 `实例详情 / 资源视图` tab 背后的时间序列端点。覆盖 notebook / 训练任务 / HPC / 部署服务 / Ray 五种 task 的 8 种利用率指标；CLI 侧已暴露 `inspire notebook|job|hpc|serving metrics`，Ray 指标目前只在底层 Browser API helper 中可用。
 
 | 方法 | 路径 | 用途 | CLI 引用 |
 | --- | --- | --- | --- |
@@ -287,7 +296,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 | `POST` | `{prefix}/cluster_nodes/list` | 整节点空余 | `browser_api.availability.get_full_free_node_counts`；`inspire resources nodes` |
 | `GET` | `{prefix}/cluster_nodes/workspace/{workspace_id}` | workspace 维度节点状态摘要。返回 `data.backup`、`data.fault`、`data.nodes[]` | 未封装；Chrome reverse capture（2026-05-09）确认 |
 
-> **注**：`cluster_nodes/list` 在 Browser API 和 OpenAPI 两边都存在，且字段一致 —— 但 Browser API 的返回更新得更即时，CLI 的 `inspire resources nodes` 默认走 Browser API。
+> **注**：`cluster_nodes/list` 按 Browser API 维护。CLI 的 `inspire resources nodes` 默认走 Browser API，并以 live 返回为资源事实。
 
 ### 模型 (Model)
 
@@ -327,7 +336,7 @@ Web UI 左侧"弹性计算"菜单（`/jobs/ray`）背后的就是 Ray 集群：�
 
 ### 模型部署 (Inference Servings)
 
-当前 `serving` CLI 以 `/jobs/modelDeployment?spaceId=<workspace_id>` 的 Browser API 为准，覆盖自定义部署的 `create/list/status/stop/delete/configs/metrics`。旧 OpenAPI 仍保留在 `platform.openapi.inference_servings` 作为历史 helper，但它的 `image_type + spec_id + image URL` payload 与当前网页创建表单不同，不能作为 CLI create 的事实来源。
+当前 `serving` CLI 以 `/jobs/modelDeployment?spaceId=<workspace_id>` 的 Browser API 为准，覆盖自定义部署的 `create/list/status/stop/delete/configs/metrics`。创建表单使用 `mirror_id`、注册模型、`resource_spec_price` 和 v2 start/stop Action；不要用旧公开接口文档里的 `image_type + spec_id + image URL` payload 推导 CLI create。
 
 网页端部署表单已实测确认：当前 CLI Agent 合同覆盖“自定义部署”（`inference_serving_type:"CUSTOM"`）。自定义部署使用注册模型、镜像 `mirror_id`、运行命令、端口、优先级、资源规格、副本数、单副本实例数和共享内存。`inspire serving quota --workspace <name>` 必须查 `SCHEDULE_CONFIG_TYPE_SERVE`，不是训练任务的 `SCHEDULE_CONFIG_TYPE_TRAIN`。在 `GPU组-B` 实测到的 serving 规格是 `1,18,200`、`2,36,400`、`4,72,900`、`8,168,1800`。
 
@@ -372,10 +381,10 @@ Notebook Web IDE 入口是前端页面 `GET /ide?notebook_id=<id>`，不是 JSON
 ## 稳定性 & 注意事项
 
 - **不是公开合约**。平台前端迭代时可能改路径 / 字段名而不通知。`inspire update` 的主要职责之一就是跟进这些变更。近期例子：`GET /notebook/{id}/events` 和 `POST /notebook/compute_groups` 在 2026-04 悄悄下线（见 Notebook 小节末注）。
-- **认证依赖 Playwright**。如果 Agent 环境装不了 Chromium（headless 容器、严格沙盒），Browser API 这一整层就不能用；OpenAPI 那 10 条业务端点还能走。
+- **认证依赖 Playwright / 浏览器 session**。如果 Agent 环境装不了 Chromium（headless 容器、严格沙盒），Browser API 这一整层就不能稳定使用；修复入口是 `inspire update --cli-only` 或重新登录账号，不要回退到旧 token 接口。
 - **rate limit**。平台侧有 nginx/openresty 层的速率限制（实测 ≥3 req/s 就可能拿到 `429`）。CLI 里几个 list 类端点做了退避重试；Agent 自己写脚本打 Browser API 时要放一点 sleep。
 - **Referer 要对**。每个端点在上面表格对应的 CLI 引用里都能找到它用的 Referer。如果自己 curl，别把 Referer 漏了或填成不相关的页面，会收到 400 / 401。
 - **闭环优先于覆盖面**。字段、enum 或 destructive 语义没有摸清楚时，先留在抓包输出或任务记录中继续验证，不写入本文档或 `known_endpoints.py`。实现 CLI 前至少要有 wrapper 测试；涉及创建 / 删除 / 停止时还要有受控 live smoke 或 bundle payload 证据。
-- **同名路径、不同含义**。`{prefix}/image/list` 在 Browser API 里的 filter 语义（`source` / `visibility` / `source_list`）**比 OpenAPI 富得多**，不能互相直接替换请求体。
-- **Protobuf 字段校验严格**。后端在 APISIX 之后用 protobuf 做请求体校验。常见 400：`proto: (line 1:N): unknown field "..."` —— 说明字段名不对。排查办法：回去看前端真实请求的 body（DevTools 的 Payload 页），别凭感觉猜。比如 `train_job/list` 用 `page_num`（不是 `page`）、`instance_list` 混用 `jobId` + `page_num`、HPC 的 `hpc_jobs/list` body 里 **不能有 `filter_by`** 字段。
+- **同名路径、不同含义**。不同前端域的 list / detail / stop 字段名并不统一：例如 train v2 instances 用 `job_id`，Ray instances 用 `ray_job_id`，HPC v2 create 用 `job_name`。不要互相直接替换请求体。
+- **Protobuf 字段校验严格**。后端在 APISIX 之后用 protobuf 做请求体校验。常见 400：`proto: (line 1:N): unknown field "..."` —— 说明字段名不对。排查办法：回去看前端真实请求的 body（DevTools 的 Payload 页），别凭感觉猜。比如 train v2 `ListJobs` 用 `page_num`（不是 `page`），并且 `filter` / `filter_by` 会被拒；HPC 的 `hpc_jobs/list` body 里 **不能有 `filter_by`** 字段。
 - **workspace 切换不走 URL 参数**。前端的 workspace 实际存在 `localStorage.spaceId`，URL 上加 `?workspace_id=xxx` 不生效（会被忽略 → 回到 localStorage 里那个）。程序化切换要 `page.evaluate("localStorage.setItem('spaceId', ...)")` 然后 reload。
