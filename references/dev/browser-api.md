@@ -25,7 +25,7 @@ Browser API 拿不到 Bearer token —— 它是前端 JS 打的，带的是浏�
 
 关键细节：
 - 每次请求**必须带 `Referer`**，指向该端点对应的前端页面（如 `/jobs/distributedTraining`、`/jobs/interactiveModeling`）。没 Referer 或 Referer 错了会被后端拒。
-- 需要代理。`INSPIRE_PLAYWRIGHT_PROXY` 对 Keycloak 登录生效，`INSPIRE_REQUESTS_HTTP(S)_PROXY` 对后续 XHR 生效。
+- 需要代理时，标准来源是当前账号配置里的 `[proxy]`，Playwright 登录和后续 XHR 都复用同一账号级代理；不要在 Agent 日常命令前加一次性代理环境变量。独立 reverse-capture 开发脚本可用自己的 `--proxy` 参数。
 - Base URL 从 `[api].base_url` 读（默认 `https://<platform-host>`）；前缀从 `[api].browser_api_prefix` 读（默认 `/api/v1`），可被 `INSPIRE_BROWSER_API_PREFIX` 覆盖。
 
 ## 文档收录规则
