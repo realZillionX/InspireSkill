@@ -35,7 +35,7 @@ description: "Inspire platform operating model for Agents: decide workspace, res
 - 公网：GitHub、Hugging Face、外部数据源、公开下载地址。目标 GPU 空间不可上网时，先在 `CPU资源空间` 的可上网 CPU notebook 准备内容，再放到共享盘或保存镜像。
 - 平台内部源：PyPI / pip、Apt、Conda、PyTorch wheels、npm、Maven、Docker registry、OSS、NTP 等内部地址。即使没有公网，目标 notebook / job 所在环境也可能能访问内部源。
 
-需要内部源地址、快速配置或发行版源选择时，加载 [references/resources-and-paths.md](references/resources-and-paths.md) 的“公网与内部源边界”部分。不要在 SKILL.md 或对话里凭记忆复写内部源清单。
+需要内部源地址、快速配置或发行版源选择时，加载 [references/network-and-sources.md](references/network-and-sources.md)。不要在 SKILL.md 或对话里凭记忆复写内部源清单。
 
 依赖安装跑通后，优先把运行环境固化为镜像；后续 notebook / job / HPC / Ray / serving 复用镜像，而不是每次启动都重新联网安装。
 
@@ -60,8 +60,9 @@ Name-only 边界始终有效：普通输入输出使用名称、alias、可读�
 | 用户问题或 Agent 判断点 | 先加载 |
 | --- | --- |
 | 安装、更新、账号添加 / 切换、首次初始化、`inspire init` 全局发现与项目初始化、proxy setup | [references/setup/install-and-config.md](references/setup/install-and-config.md) |
-| 选择 `CPU资源空间` / `分布式训练空间` / 特殊 workspace，理解 compute group、`--quota gpu,cpu,mem`、资源实时查询、存储池、挂载隔离、path alias、远端路径不可见 | [references/resources-and-paths.md](references/resources-and-paths.md) |
-| 需要 PyPI / pip、Apt、Conda、PyTorch wheels、npm、Maven、Docker registry、OSS、NTP 等 平台内部源地址或配置方式 | [references/resources-and-paths.md](references/resources-and-paths.md)，直接看“公网与内部源边界” |
+| 选择 `CPU资源空间` / `分布式训练空间` / 特殊 workspace，理解 compute group、`--quota gpu,cpu,mem`、资源实时查询和 workload profile | [references/resources-and-paths.md](references/resources-and-paths.md) |
+| 需要区分公网、平台内部源、离线 GPU 空间，或查 PyPI / pip、Apt、Conda、PyTorch wheels、npm、Maven、Docker registry、OSS、NTP 等内部源地址 | [references/network-and-sources.md](references/network-and-sources.md) |
+| 理解共享盘作用域、存储池、挂载隔离、path alias、远端路径不可见和仓库 `INSPIRE.md` 维护边界 | [references/paths.md](references/paths.md) |
 | 创建交互环境、连接 notebook、SSH / exec / shell / scp、IDE URL、容器 HTTP 服务暴露、基底环境准备、大文件流转 | [references/notebook.md](references/notebook.md) |
 | 在 GPU job、CPU HPC、Ray、serving 之间选型，或提交后观察 events / logs / metrics / instances / status，分析排队、失败、空转、优先级和异常状态 | [references/compute-workloads.md](references/compute-workloads.md) |
 | 一个项目跨越 CPU 准备、数据处理、GPU 训练、部署或交付，需要阶段化计划 | [references/workflows.md](references/workflows.md) |
@@ -71,7 +72,9 @@ Name-only 边界始终有效：普通输入输出使用名称、alias、可读�
 
 ## 5. 项目上下文
 
-仓库根可用 `INSPIRE.md` 记录非配置性上下文，例如：
+每个启智项目仓库都必须维护仓库根 `INSPIRE.md`。这是开发原则，不是建议项：启智相关上下文要和 `AGENTS.md` / `CLAUDE.md` 等本地 Agent 计划文件分开，避免 harness 私有计划、平台配置和项目协作约定互相污染。
+
+`INSPIRE.md` 只记录非配置性上下文，例如：
 
 - `Default Image`
 - `Path Conventions`
