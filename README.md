@@ -74,7 +74,7 @@ InspireSkill 的定位更往前走了一层：它不是把若干 API 包成命�
 
 # 快速上手
 
-> 平台支持：macOS + Linux 一等公民。Windows 用户请用 [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install)——CLI 依赖 SSH / rsync / GPFS 目录约定 / POSIX 文件权限，Windows 原生不在 Roadmap。
+> 平台支持：MacOS + Linux 一等公民。Windows 用户请用 [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install)——CLI 依赖 SSH / `rsync` / GPFS 目录约定 / POSIX 文件权限，Windows 原生不在 Roadmap。
 
 ## 安装
 
@@ -122,7 +122,7 @@ inspire resources availability --workspace all --include-cpu
 <tr>
   <td width="50%">
     <h4>📝 Notebook 统一入口</h4>
-    全链路命令化：<code>create / list / status / start / stop / ssh / connection / ssh-config / exec / shell / scp / install-deps / metrics / events / lifecycle</code>。<code>notebook ssh &lt;name&gt;</code> 像 SSH 一样打开交互终端，<code>notebook connection refresh &lt;name&gt;</code> 可显式刷新 Connection Cache，<code>notebook ssh-config &lt;name&gt;</code> 可接入原生 OpenSSH / scp / rsync。SSH / Exec / Shell / SCP / SSH Config / SSH Proxy 会跨账号解析本地已缓存的 Notebook Connection，不要求先切 Active Account。任何镜像、任何计算组、有无公网都能直接使用远程执行和文件流转命令。
+    全链路命令化：<code>create / list / status / start / stop / ssh / connection / ssh-config / exec / shell / scp / install-deps / metrics / events / lifecycle</code>。<code>notebook ssh &lt;name&gt;</code> 像 SSH 一样打开交互终端，<code>notebook connection refresh &lt;name&gt;</code> 可显式刷新 Connection Cache，<code>notebook ssh-config &lt;name&gt;</code> 可接入原生 OpenSSH / <code>scp</code> / <code>rsync</code>。SSH / Exec / Shell / SCP / SSH Config / SSH Proxy 会跨账号解析本地已缓存的 Notebook Connection，不要求先切 Active Account。任何镜像、任何计算组、有无公网都能直接使用远程执行和文件流转命令。
   </td>
   <td width="50%">
     <h4>🚀 HPC 任务分派</h4>
