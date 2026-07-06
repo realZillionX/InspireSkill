@@ -48,7 +48,7 @@ Restricted Notebook 的文件流转边界是 `/inspire/<storage>/...` 共享路�
 
 三元组必须在当前可见规格里唯一匹配。如果多个 Compute Group 有同一组三元组，先用查询命令按 Group 关键词收窄，再在 `create` 或 Profile 中写完整 Group 名称。
 
-Compute Group 名称里的资源区前缀也是调度语义。qz 当前用 `小卡区` 承载 4 GPU 及以下任务，用 `整卡区` 承载 8 GPU 或 8 GPU 倍数任务；具体可用型号、计算组和三元组仍以当前 Workload 的 Live Quota Row 为准。创建 Workload 或写 Profile 时，从同一行复制完整 `group` 和 `quota`，不要把小卡区的三元组配到整卡区名称，或反过来。
+Compute Group 名称里的资源区前缀也是调度语义。qz 当前用 `小卡区` 承载单节点 4 GPU 及以下任务，用 `整卡区` 承载单节点 8 GPU 或 8 GPU 倍数任务；具体可用型号、计算组和三元组仍以当前 Workload 的 Live Quota Row 为准。创建 Workload 或写 Profile 时，从同一行复制完整 `group` 和 `quota`，不要把小卡区的三元组配到整卡区名称，或反过来。多节点 Job 的 `--nodes` 是实例数 / 节点数放大，不改变每个节点所选 `quota` 的分区语义。
 
 申请资源前按真实任务需求和实时空余选择规格。不要因为猜测主动降档；只有调度语义、空余量或项目策略明确不足时再缩小规模。
 
