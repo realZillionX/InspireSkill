@@ -160,25 +160,39 @@ def test_quota_json_rows_carry_quota_and_no_ids(
     assert "q-1" not in result.output
 
 
-def test_qz_quota_human_output_explains_card_areas(
+def test_qz_quota_human_output_explains_scheduling_zones(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _patch_config(monkeypatch, tmp_path)
 
     def prices(**kwargs):
         group_id = kwargs["logic_compute_group_id"]
-        if group_id == "lcg-small":
-            return [_make_price(qid="q-small", gpu=4, cpu=55, mem=900, gpu_type="NVIDIA GPUB")]
-        if group_id == "lcg-whole":
-            return [_make_price(qid="q-whole", gpu=8, cpu=160, mem=1800, gpu_type="NVIDIA GPUA")]
+        if group_id == "lcg-dev":
+            return [
+                _make_price(
+                    qid="q-dev-4", gpu=4, cpu=55, mem=900, gpu_type="NVIDIA GPUB"
+                ),
+                _make_price(
+                    qid="q-dev-8", gpu=8, cpu=110, mem=1800, gpu_type="NVIDIA GPUB"
+                ),
+            ]
+        if group_id == "lcg-train":
+            return [
+                _make_price(
+                    qid="q-train", gpu=8, cpu=160, mem=1800, gpu_type="NVIDIA GPUA"
+                )
+            ]
         return []
 
     _stub_quota_browser(
         monkeypatch,
         groups_by_ws={
             _WS_TRAIN: [
-                {"logic_compute_group_id": "lcg-small", "name": "小卡区-GPU组"},
-                {"logic_compute_group_id": "lcg-whole", "name": "整卡区-GPUA"},
+                {
+                    "logic_compute_group_id": "lcg-dev",
+                    "name": "开发区-GPU组-C",
+                },
+                {"logic_compute_group_id": "lcg-train", "name": "训练区-GPU组-A"},
             ]
         },
         prices_fn=prices,
@@ -189,10 +203,10 @@ def test_qz_quota_human_output_explains_card_areas(
     )
 
     assert result.exit_code == 0, result.output
-    assert "QZ card areas:" in result.output
-    assert "小卡区 is for <=4-GPU-per-node workloads" in result.output
-    assert "整卡区 is for 8-GPU-per-node or 8-GPU-multiple workloads" in result.output
-    assert "Keep --group and --quota from the same live quota row" in result.output
+    assert "QZ scheduling zones:" in result.output
+    assert "开发区 is recommended for development/debug and small-card workloads" in result.output
+    assert "训练区 is recommended for 8-GPU or 8-GPU-multiple training" in result.output
+    assert "Use --group and --quota from the same live quota row" in result.output
 
 
 def test_qz_quota_hint_is_human_only(
@@ -201,7 +215,7 @@ def test_qz_quota_hint_is_human_only(
     _patch_config(monkeypatch, tmp_path)
     _stub_quota_browser(
         monkeypatch,
-        groups_by_ws={_WS_TRAIN: [{"logic_compute_group_id": "lcg-small", "name": "小卡区-GPUA"}]},
+        groups_by_ws={_WS_TRAIN: [{"logic_compute_group_id": "lcg-dev", "name": "开发区-GPUA"}]},
         prices_fn=lambda **_: [
             _make_price(qid="q-small", gpu=1, cpu=20, mem=200, gpu_type="NVIDIA GPUA")
         ],
@@ -223,7 +237,7 @@ def test_qz_quota_hint_is_human_only(
         "gpu_type",
         "quota",
     }
-    assert "QZ card areas" not in result.output
+    assert "QZ scheduling zones" not in result.output
 
 
 def test_non_qz_quota_human_output_has_no_card_area_hint(
@@ -241,7 +255,7 @@ def test_non_qz_quota_human_output_has_no_card_area_hint(
     )
 
     assert result.exit_code == 0, result.output
-    assert "QZ card areas" not in result.output
+    assert "QZ scheduling zones" not in result.output
 
 
 def test_group_keyword_filter_skips_non_matching_compute_groups(
