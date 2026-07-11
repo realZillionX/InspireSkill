@@ -46,6 +46,8 @@ Notebook 是交互工作台，不只是“开一个终端”。
 
 `--workspace` 主要用于首次解析或同名 Notebook 消歧；连接缓存建立后，后续命令通常可按名称使用。缓存是性能和连接复用工具，不是平台事实来源。
 
+受限 Notebook 的 `exec` 每次仍使用独立临时 Jupyter Terminal，命令结束后立即回收，不共享 `cwd`、环境变量或 Shell 状态。对 GPUB / GPUA 等平台已明确不可上网的类型，CLI 会直接选择 JupyterTerminal，不会先重复执行公网探测；真正执行时优先直达 Notebook Lab 代理，只有直接入口不可用时才回退到完整 IDE 页面发现。
+
 ### 跨账号 Notebook 连接
 
 Notebook 连接类命令包括 `ssh`、`exec`、`shell`、`scp`、`ssh-config` 和 `ssh-proxy`。它们的 `--account <name>` 参数使用本地 Account Alias，也就是 `~/.inspire/accounts/<name>/` 的目录名，不是平台登录 Username。`all` 是跨账号扫描 Selector。
@@ -53,6 +55,8 @@ Notebook 连接类命令包括 `ssh`、`exec`、`shell`、`scp`、`ssh-config` �
 不传 `--account` 时，CLI 会先查 Remembered Target Cache；如果没有可用记录，再扫描所有账号下已有的 Cached Bridge。唯一匹配会自动使用；多匹配时会列出候选，交互环境会 Prompt 选择并把选择写入 Target Cache。需要忽略 Remembered Target 时传 `--ignore-target-cache`。
 
 已缓存的联网 Notebook Connection 不要求当前 Active Account 是 Notebook 所属账号。SSH Tunnel 不可用、需要 Rebuild 时，CLI 会自动用目标 Account Alias 对应的 Web Session、账号配置、Playwright Proxy 和 Rtunnel State 重建；用户不需要先 `inspire account use <name>`。受限 Notebook 不刷新 SSH / Rtunnel Connection，命令执行走 JupyterTerminal。
+
+受限 Notebook 的 JupyterTerminal 执行同样复用目标 Account Alias 对应的 Web Session 和代理；显式 `--account <name>` 时不会退回当前 Active Account 的登录态。
 
 没有任何 Cached Connection 时，联网 Notebook 的首次 Bootstrap 仍需要能解析 Notebook 的上下文：通常传 `--workspace <workspace>`，必要时再传 `--account <alias>` 指定所属账号。`ssh-config` 生成的 OpenSSH `ProxyCommand` 会固化解析出的 Account Alias，后续 VS Code Remote SSH / 原生 OpenSSH 连接也按该账号路径执行。
 

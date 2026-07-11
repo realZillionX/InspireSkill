@@ -364,6 +364,10 @@ LLM 专属部署不是 `CUSTOM`。网页用 `inference_serving_type` 区分：�
 
 Jupyter terminal REST + WebSocket 是受限 notebook 的命令执行 transport。SSH bootstrap 仍复用这些底层能力，但在 `public_internet=false` 的 notebook 上 CLI 不再启动 SSH/rtunnel；`exec` / `shell` 使用 JupyterTerminal。
 
+一次 `exec` 的当前链路是：优先直接打开 `{prefix}/notebook/lab/{notebook_id}` 取得同源 Jupyter surface，通过 `api/terminals` 创建本次调用专属 terminal，再连接 `terminals/websocket/{name}` 收发 PTY 消息，最后只删除本次创建的 terminal。完整 `/ide?notebook_id=...` 页面只作为直接 Lab 入口失败时的兼容 fallback；命令执行不等待 JupyterLab 的本地化“加载中”UI 文案。完成标记必须包含完整 `marker:exit:<code>` 记录后才能关闭 WebSocket，避免标记和退出码跨 frame 时丢失状态。
+
+Transport policy 对平台已明确不可上网的 GPUB / GPUA 类型直接选择 JupyterTerminal，不再先运行一次 live network probe；可能联网或类型未知的 Notebook 仍通过 `net-test` 同款 probe 判断是否允许 SSH。显式 `--account` 时，Notebook 解析、Lab 打开、terminal REST / WebSocket 和 Playwright Proxy 必须复用同一个目标账号 Web Session。
+
 Notebook Web IDE 入口是前端页面 `GET /ide?notebook_id=<id>`，不是 JSON API。`inspire notebook url` 只输出这个浏览器入口。`inspire notebook vscode-proxy-suffix` 和 `notebook proxy-url` 会用 Playwright 打开入口页，从 iframe / 页面 URL 中读取当前容器的网关路径 `/ws-.../project-.../user-.../vscode/<runtime>/<token>`；这个 token 不由 notebook detail API 暴露，生命周期跟容器运行实例绑定。
 
 | 方法 | 路径 | 用途 |
