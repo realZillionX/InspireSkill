@@ -48,7 +48,7 @@ Restricted Notebook 的文件流转边界是 `/inspire/<storage>/...` 共享路�
 
 三元组必须在当前可见规格里唯一匹配。如果多个 Compute Group 有同一组三元组，先用查询命令按 Group 关键词收窄，再在 `create` 或 Profile 中写完整 Group 名称。
 
-Compute Group 名称里的资源区前缀也是调度语义，例如 `开发区` / `训练区`。开发区推荐用于开发调试和小卡任务；训练区推荐用于 8 GPU 或 8 GPU 倍数训练。具体可用型号、计算组和三元组仍以当前 Workload 的 Live Quota Row 为准；创建 Workload 或写 Profile 时从同一行复制完整 `group` 和 `quota`。
+Compute Group 名称里的资源区前缀也是调度语义，例如 `开发区` / `训练区`。开发区同时支持整节点和碎卡任务；训练区优先保障整节点任务，碎卡任务仅允许低优先级。具体可用型号、计算组和三元组仍以当前 Workload 的 Live Quota Row 为准；创建 Workload 或写 Profile 时从同一行复制完整 `group` 和 `quota`。
 
 申请资源前按真实任务需求和实时空余选择规格。不要因为猜测主动降档；只有调度语义、空余量或项目策略明确不足时再缩小规模。
 
