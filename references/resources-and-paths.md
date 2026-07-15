@@ -48,7 +48,18 @@ Restricted Notebook 的文件流转边界是 `/inspire/<storage>/...` 共享路�
 
 三元组必须在当前可见规格里唯一匹配。如果多个 Compute Group 有同一组三元组，先用查询命令按 Group 关键词收窄，再在 `create` 或 Profile 中写完整 Group 名称。
 
-Compute Group 名称里的资源区前缀也是调度语义，例如 `开发区` / `训练区`。开发区同时支持整节点和碎卡任务；训练区优先保障整节点任务，碎卡任务仅允许低优先级。具体可用型号、计算组和三元组仍以当前 Workload 的 Live Quota Row 为准；创建 Workload 或写 Profile 时从同一行复制完整 `group` 和 `quota`。
+### qz 开发区与训练区
+
+Compute Group 名称里的资源区前缀也是调度语义。qz 当前规则如下：
+
+| 调度区 | 整节点 GPU 任务 | 碎卡 GPU 任务 |
+| --- | --- | --- |
+| `开发区` | 支持 | 支持 |
+| `训练区` | 优先保障 | 只允许 LOW 优先级；当前 CLI 数值为 1–3，任务可被抢占 |
+
+整节点 / 碎卡按每个 Workload 实例或节点选择的 Quota 判断，不按任务聚合后的 GPU 总数判断。比如每节点 4 GPU、`--nodes 2` 仍是两个碎卡实例，不会因为总计 8 GPU 变成整节点请求；`--nodes` 只放大实例数，不改变单节点 Quota 的调度区语义。
+
+“支持”不代表可以猜测规格。具体可用 GPU 型号、计算组和 `gpu,cpu,mem` 三元组仍以当前 Workload 的 Live Quota Row 为准；创建 Workload 或写 Profile 时从同一行复制完整 `group` 和 `quota`。训练区提交碎卡任务时显式选择 LOW 优先级，提交后再从 Status / Events 核实平台解析出的优先级、排队和抢占结果。
 
 申请资源前按真实任务需求和实时空余选择规格。不要因为猜测主动降档；只有调度语义、空余量或项目策略明确不足时再缩小规模。
 
