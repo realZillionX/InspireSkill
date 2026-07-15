@@ -45,7 +45,15 @@ Compute Group 名称可能承载平台调度区语义，例如 `开发区` / `�
 
 不可上网或 Live Probe 判定 `public_internet=false` 的 GPUB/GPUA 等 Notebook 不使用 `inspire notebook ssh` 系列命令。需要命令执行时使用 `notebook exec` / `notebook shell`，CLI 会走 JupyterTerminal 路径；需要文件流转时先把文件放到 `/inspire/...` 共享路径，再通过可上网 Notebook 使用 `notebook scp` 或外部 `rsync` 上传 / 下载。
 
-不要在启智远端容器里执行 `codex`、`claude` 等海外 Coding Agent 的启动命令，或任何接入海外模型 API 的行为。
+网络连通性只描述技术能力，不等于合规授权。`public_internet=true` 也不能作为使用任意外部服务的依据；判断服务时看实际接入端点、服务地域、使用条款和项目政策，不按 `codex`、`claude` 等程序名一刀切。
+
+启智远端使用遵守三项合规边界：
+
+- 不可上网区不得通过反向隧道、代理、VPN 或中继绕过网络限制；继续使用平台提供的 JupyterTerminal 和共享路径闭环。
+- 不得调用仅限海外使用或明确不向中国境内提供服务的模型 API。
+- 不得在远端使用其后端或关键能力不向中国境内提供的 vibe coding（AI 辅助编程）程序或服务。
+
+无法确认服务地域、条款或项目授权时，不在启智远端启动；把 Agent 留在本地或已批准的联网环境，只通过允许的代码、数据和产物通道与远端协作。完整判断见 [`references/network-and-sources.md`](references/network-and-sources.md)。
 
 依赖安装跑通后，优先把运行环境固化为镜像；后续 Notebook / Job / HPC / Ray / Serving 复用镜像，而不是每次启动都重新联网安装。
 
