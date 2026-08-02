@@ -1,6 +1,5 @@
-# 安装、配置与 Proxy
+# 安装与配置
 
-安装、更新、账号配置、项目初始化和本机 proxy setup 都看这一份。平台任务运行看 notebook / compute workloads / resources 等业务手册；这里不维护命令清单，命令表面以 CLI help 为准。
 
 ## 1. 安装
 
@@ -147,4 +146,3 @@ inspire account current
 Notebook 连接类命令的 `--account <name>` 也使用本地 account alias，不用平台登录 username 反查 alias。`ssh` / `exec` / `shell` / `scp` / `ssh-config` / `ssh-proxy` 在不传 `--account` 时可以跨账号解析已有 notebook connection；传 `--account all` 表示扫描全部账号，传具体 alias 表示只使用该账号。
 
 联网 notebook 才创建或刷新 SSH / rtunnel connection。不可上网区 notebook 的 `exec` / `shell` 走 JupyterTerminal；文件流转先落到 `/inspire/...` 共享路径，再通过可上网 notebook 的 `notebook scp` 或外部 `rsync` 上传 / 下载。
-
