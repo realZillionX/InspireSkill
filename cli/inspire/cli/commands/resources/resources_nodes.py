@@ -131,7 +131,7 @@ def list_nodes(
     \b
     Examples:
         inspire resources nodes --workspace 分布式训练空间
-        inspire resources nodes --workspace all --group GPUA
+        inspire resources nodes --workspace 分布式训练空间 --group GPUA
         inspire resources nodes --workspace 分布式训练空间 --min-nodes 2
     """
     try:
