@@ -132,8 +132,8 @@ def main(
 
     \b
     Examples:
-        inspire job create --name "pr-123" --workspace 分布式训练空间 \
-          --project <project> --group GPU组-B --quota "4,80,800" \
+        inspire job create --name "pr-123" --workspace 分布式训练空间 \\
+          --project <project> --group GPU组-B --quota "4,80,800" \\
           --command "bash train.sh"
         inspire job status pr-123 --workspace 分布式训练空间
         inspire notebook list --workspace 分布式训练空间
