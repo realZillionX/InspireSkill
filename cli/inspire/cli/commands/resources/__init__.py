@@ -34,7 +34,7 @@ def resources() -> None:
         inspire resources availability --workspace 分布式训练空间 --include-cpu
         inspire resources availability --workspace 分布式训练空间 --group GPUA
         inspire resources policy --workspace 分布式训练空间
-        inspire resources usage --workspace 分布式训练空间 --by user
+        inspire resources usage --workspace 分布式训练空间 --project <project>
         inspire resources node-events gpu-node-01 --type Warning
     """
     pass
