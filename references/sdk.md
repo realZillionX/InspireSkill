@@ -480,6 +480,19 @@ SDK 错误（包括 `NotebookFailedError`）均从 `InspireError` 派生。配�
 
 ## 真实平台验证记录
 
-待 reviewer 填写
+2026-09-08，账号 `kchen`，本机控制节点，`allow_browser=False`，源码基线 v7.1.8 + 本分支。
+
+只读扫描（`workspaces/projects/compute_groups/images/datasets/models/resources/account_info/api_keys` 全部方法，以及 `jobs/notebooks/hpc/ray/servings/tensorboards` 在 `CPU资源空间`、`分布式训练空间`、`CI-情境智能` 三个工作区的 `quotas/list/iter/get/status/events/instances/logs/metrics` 等）：最终一轮 243 项通过、3 项因工作区无对应资源跳过、7 项失败。失败项均为平台侧或预期行为：`hpc.get(name)` 在拥有 89,593 个任务的工作区超出 5000 条有界扫描（按 ref 或 `list()` 正常）；同名 Ray 任务按设计抛 `AmbiguousResourceError`；`resources.availability` 一次平台 429/5xx 瞬时失败；`servings.metrics` 平台返回“指标查询暂不可用”（CLI 同样失败）；实例已回收的 HPC 任务无日志（CLI 返回同样的 LogNotFound）。
+
+受控写闭环（资源名前缀 `kchen-sdk-smoke-`，全部已删除、无残留）：
+
+| 工作负载 | 链路 | 结果 |
+|---|---|---|
+| notebook（CPU资源空间，0,4,16） | plan → create → wait(RUNNING) → events/lifecycle/realtime_metrics → stop → wait(STOPPED) → start → wait(RUNNING) → stop → delete | 通过 |
+| job（可上网GPU资源，1×GPU） | plan → create → wait(SUCCEEDED) → command/instances/logs/events/metrics → delete | 通过，日志含 `sdk-smoke-done` 与 `exit code 0` |
+| hpc（CPU资源空间，0,20,100） | plan → create → wait(SUCCEEDED) → instances/logs/events → delete | 通过（另一次运行平台侧 FAILED，链路仍完整） |
+| tensorboard（CI-情境智能，GPU资源组） | create → get(queuing) → stop → delete | 通过；因资源排队未到 running，`wait` 按预算抛 `WaitTimeoutError` |
+
+扫描过程中发现并已修复的问题：门面签名不一致、HPC 列表全量枚举与页大小、训练日志默认窗口超过平台 1 个月上限、平台会话约 15 分钟过期后的无浏览器续登（SSO cookie → requests CAS）。未做的项：写操作的多进程并发、CPU 节点与 GPU 容器内运行、serving/ray/image/model 的真实写操作（仅有单元测试与 CLI payload 等价测试）。
 
 维护者参见 [迁移审计与测试清单](sdk-migration-audit.md)。
