@@ -71,7 +71,8 @@ CAS credentials are stored separately in the account's private `cas_session.json
 
 ```bash
 inspire login --account <name>
-inspire account check
+inspire account check                    # 实时验证 OAuth 与 CAS，显示有效期和刷新结果
+inspire account check --offline          # 只读本地状态，不联网或刷新
 inspire init
 inspire resources availability --workspace 分布式训练空间 --include-cpu
 ```
