@@ -8,12 +8,15 @@ import pytest
 
 from inspire.platform.web.browser_api import rtunnel as rtunnel_module
 from inspire.platform.web.browser_api.rtunnel import (
+    INSPIRE_BOOTSTRAP_RELPATH,
     INSPIRE_BOOTSTRAP_ROOT,
+    INSPIRE_RTUNNEL_BIN_ENV,
     OPENSSH_INSTALL_FAILED_FILE,
     OPENSSH_INSTALL_FAILED_MARKER,
     SII_UBUNTU_APT_MIRROR,
     SETUP_DONE_MARKER,
     _build_batch_setup_script,
+    _build_rtunnel_lookup_shell,
     _build_terminal_websocket_url,
     _check_openssh_install_failed_via_ws,
     _check_rtunnel_present_via_ws,
@@ -1123,7 +1126,106 @@ def test_rtunnel_presence_probe_accepts_zero_copy_kit_binary(
     command = str(captured["command"])
     assert "/tmp/rtunnel" in command
     assert INSPIRE_BOOTSTRAP_ROOT in command
+    assert f"/inspire/*/global_public/{INSPIRE_BOOTSTRAP_RELPATH}" in command
+    assert INSPIRE_RTUNNEL_BIN_ENV in command
+    assert "command -v rtunnel" in command
     assert "linux-${_rt_arch}/rtunnel" in command
+
+
+def test_build_rtunnel_setup_commands_supports_flexible_rtunnel_lookup() -> None:
+    commands = build_rtunnel_setup_commands(
+        port=31337,
+        ssh_port=22222,
+        ssh_public_key="ssh-ed25519 AAA",
+    )
+    script = "\n".join(commands)
+
+    assert INSPIRE_RTUNNEL_BIN_ENV in script
+    assert INSPIRE_BOOTSTRAP_ROOT in script
+    assert f"/inspire/*/global_public/{INSPIRE_BOOTSTRAP_RELPATH}" in script
+    assert "/tmp/rtunnel" in script
+    assert '.local/bin/rtunnel' in script
+    assert "command -v rtunnel" in script
+    assert 'echo "[inspire bootstrap] rtunnel=${_RT_BIN:-missing}"' in script
+
+
+def test_rtunnel_lookup_shell_priority_in_real_bash(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import os
+    import stat
+    import subprocess
+
+    def make_bin(path, executable: bool = True) -> str:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        mode = stat.S_IRUSR | stat.S_IWUSR | (stat.S_IXUSR if executable else 0)
+        os.chmod(path, mode)
+        return str(path)
+
+    # Replace /inspire with a sandbox root so the test exercises every fallback
+    # tier deterministically regardless of host mounts.
+    fake_inspire = tmp_path / "inspire"
+    lookup = _build_rtunnel_lookup_shell(arch_var="_RT_ARCH", bin_var="_RT_BIN").replace(
+        "/inspire/", f"{fake_inspire}/"
+    ).replace("/tmp/rtunnel", str(tmp_path / "tmp_rtunnel"))
+
+    def run_lookup(env_extra: dict[str, str], home_dir, path_dir) -> str:
+        env = {
+            "HOME": str(home_dir),
+            "PATH": f"{path_dir}:/usr/bin:/bin",
+        }
+        env.update(env_extra)
+        proc = subprocess.run(
+            ["bash", "-c", f'{lookup}; printf "%s" "$_RT_BIN"'],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return proc.stdout
+
+    home_dir = tmp_path / "home"
+    path_dir = tmp_path / "path_bin"
+    home_dir.mkdir()
+    path_dir.mkdir()
+
+    # 1. Nothing exists -> empty string
+    assert run_lookup({}, home_dir, path_dir) == ""
+
+    # 2. PATH fallback works (and ignores non-executable)
+    path_rt = make_bin(path_dir / "rtunnel", executable=False)
+    assert run_lookup({}, home_dir, path_dir) == ""
+    path_rt = make_bin(path_dir / "rtunnel", executable=True)
+    assert run_lookup({}, home_dir, path_dir) == path_rt
+
+    # 3. ~/.local/bin/rtunnel takes precedence over PATH
+    local_rt = make_bin(home_dir / ".local" / "bin" / "rtunnel")
+    assert run_lookup({}, home_dir, path_dir) == local_rt
+
+    # 4. /tmp/rtunnel takes precedence over ~/.local/bin/rtunnel
+    tmp_rt = make_bin(tmp_path / "tmp_rtunnel")
+    assert run_lookup({}, home_dir, path_dir) == tmp_rt
+
+    # 5. Alternate storage pool (/inspire/sj-ssd3/global_public/...) beats /tmp/rtunnel
+    arch = subprocess.check_output(["uname", "-m"], text=True).strip()
+    norm_arch = "arm64" if arch in ("arm64", "aarch64") else "amd64"
+    sj_rt = make_bin(
+        fake_inspire / "sj-ssd3" / "global_public" / INSPIRE_BOOTSTRAP_RELPATH / "rtunnel" / f"linux-{norm_arch}" / "rtunnel"
+    )
+    assert run_lookup({}, home_dir, path_dir) == sj_rt
+
+    # 6. Canonical /inspire/hdd/global_public/... beats alternate storage pool
+    hdd_rt = make_bin(
+        fake_inspire / "hdd" / "global_public" / INSPIRE_BOOTSTRAP_RELPATH / "rtunnel" / f"linux-{norm_arch}" / "rtunnel"
+    )
+    assert run_lookup({}, home_dir, path_dir) == hdd_rt
+
+    # 7. Explicit INSPIRE_RTUNNEL_BIN override wins over everything (when executable)
+    custom_rt = make_bin(tmp_path / "custom" / "rtunnel", executable=True)
+    assert run_lookup({INSPIRE_RTUNNEL_BIN_ENV: custom_rt}, home_dir, path_dir) == custom_rt
+
+    # 8. Non-executable INSPIRE_RTUNNEL_BIN falls through cleanly to canonical kit
+    bad_custom_rt = make_bin(tmp_path / "custom" / "rtunnel_noexec", executable=False)
+    assert run_lookup({INSPIRE_RTUNNEL_BIN_ENV: bad_custom_rt}, home_dir, path_dir) == hdd_rt
 
 
 def test_openssh_failure_probe_checks_marker_file(
