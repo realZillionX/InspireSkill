@@ -918,11 +918,15 @@ def run_notebook_ssh(
             EXIT_API_ERROR,
             hint=(
                 "检查：\n"
-                "  1. `ls /inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-amd64/rtunnel`\n"
-                "     在容器里应当存在且可执行。\n"
-                "  2. 如果这条路径不存在 / 不可读，说明平台侧的 global_public 挂载\n"
-                "     没覆盖到这台实例——这不是 InspireSkill 的问题，找 SII 运维。\n"
-                "  3. 如果 kit 存在但 bootstrap 仍失败，跑 `inspire --debug notebook connection refresh ...`\n"
+                "  1. 确认容器内存在可执行的 rtunnel，CLI 会依次查找：\n"
+                "     - 容器环境变量 `$INSPIRE_RTUNNEL_BIN`\n"
+                "     - `/inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel`\n"
+                "     - 其他存储池的 `/inspire/*/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel`（如 `sj-ssd3`）\n"
+                "     - `/tmp/rtunnel`、`~/.local/bin/rtunnel` 或 `PATH` 中的 `rtunnel`\n"
+                "  2. 如果当前分区（例如 `sj-ssd3`）未部署 `global_public` bootstrap kit，\n"
+                "     可将对应架构的 `rtunnel` 放到 `~/.local/bin/rtunnel`、`PATH` 目录或设置 `INSPIRE_RTUNNEL_BIN`，\n"
+                "     或联系平台运维在该分区的 `global_public` 补齐 bootstrap kit。\n"
+                "  3. 如果 rtunnel 已存在但 bootstrap 仍失败，跑 `inspire --debug notebook connection refresh ...`\n"
                 "     看 trace 再开 issue。"
             ),
         )

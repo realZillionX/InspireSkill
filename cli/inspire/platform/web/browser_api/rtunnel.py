@@ -63,14 +63,58 @@ OPENSSH_INSTALL_LOG = "/tmp/inspire-openssh-install.log"
 SII_UBUNTU_APT_MIRROR = "http://nexus.sii.shaipower.online/repository/ubuntu"
 
 # Canonical path of the InspireSkill offline SSH-bootstrap kit on the Inspire
-# platform's global_public fileset — mounted read-only in every notebook
-# container:
+# platform's global_public fileset — mounted read-only in standard notebook
+# containers:
 #   <root>/rtunnel/linux-{amd64,arm64}/rtunnel   (static Go binary)
 #
-# This is the canonical offline source for rtunnel. OpenSSH is installed or
-# corrected through the SII internal Ubuntu apt mirror selected from the
-# container's /etc/os-release codename.
-INSPIRE_BOOTSTRAP_ROOT = "/inspire/hdd/global_public/inspire-skill-bootstrap/v1"
+# Workspaces on alternate storage pools (for example Ascend `sj-ssd3`) may not
+# mount `/inspire/hdd/global_public`. Container-side lookup therefore tries the
+# canonical kit first and falls back to any `/inspire/*/global_public` kit,
+# explicit `INSPIRE_RTUNNEL_BIN`, `/tmp/rtunnel`, `~/.local/bin/rtunnel`, and
+# `PATH`. OpenSSH is installed or corrected through the SII internal Ubuntu apt
+# mirror selected from the container's /etc/os-release codename.
+INSPIRE_BOOTSTRAP_RELPATH = "inspire-skill-bootstrap/v1"
+INSPIRE_BOOTSTRAP_ROOT = f"/inspire/hdd/global_public/{INSPIRE_BOOTSTRAP_RELPATH}"
+INSPIRE_RTUNNEL_BIN_ENV = "INSPIRE_RTUNNEL_BIN"
+
+
+def _build_rtunnel_lookup_shell(
+    *,
+    arch_var: str = "_RT_ARCH",
+    bin_var: str = "_RT_BIN",
+) -> str:
+    """Build a POSIX-compatible shell snippet resolving an executable ``rtunnel``.
+
+    Lookup priority inside the container:
+      1. ``$INSPIRE_RTUNNEL_BIN`` (explicit container-side override)
+      2. Canonical ``/inspire/hdd/global_public/inspire-skill-bootstrap/v1`` kit
+      3. Any mounted storage tier's ``/inspire/*/global_public/inspire-skill-bootstrap/v1``
+         kit (supports Ascend ``sj-ssd3`` / ``sj-ssd`` and future pools)
+      4. ``/tmp/rtunnel``
+      5. ``${HOME:-/root}/.local/bin/rtunnel``
+      6. ``command -v rtunnel`` (image-bundled or shared project ``PATH`` binary)
+    """
+    return (
+        f'{arch_var}=$(uname -m 2>/dev/null); '
+        f'case "${arch_var}" in arm64|aarch64) {arch_var}=arm64;; *) {arch_var}=amd64;; esac; '
+        f'{bin_var}=""; '
+        f'if [ -n "${{{INSPIRE_RTUNNEL_BIN_ENV}:-}}" ] && [ -x "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ]; then '
+        f'{bin_var}="${{{INSPIRE_RTUNNEL_BIN_ENV}}}"; fi; '
+        f'if [ -z "${bin_var}" ] && [ -x "{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel" ]; then '
+        f'{bin_var}="{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel"; fi; '
+        f'if [ -z "${bin_var}" ]; then '
+        f'for _rt_cand in /inspire/*/global_public/{INSPIRE_BOOTSTRAP_RELPATH}/rtunnel/linux-"${{{arch_var}}}"/rtunnel; do '
+        f'if [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
+        f'done; fi; '
+        f'if [ -z "${bin_var}" ]; then '
+        f'for _rt_cand in /tmp/rtunnel "${{HOME:-/root}}/.local/bin/rtunnel"; do '
+        f'if [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
+        f'done; fi; '
+        f'if [ -z "${bin_var}" ]; then '
+        f'_rt_path=$(command -v rtunnel 2>/dev/null || true); '
+        f'if [ -n "$_rt_path" ] && [ -x "$_rt_path" ]; then {bin_var}="$_rt_path"; fi; '
+        f'fi'
+    )
 
 
 def _authorized_keys_setup_command(ssh_public_key: Optional[str]) -> str:
@@ -130,13 +174,11 @@ def build_rtunnel_setup_commands(
         f"OPENSSH_INSTALL_FAILED_FILE={OPENSSH_INSTALL_FAILED_FILE}",
         f"OPENSSH_INSTALL_LOG={OPENSSH_INSTALL_LOG}",
         f"SII_UBUNTU_APT_MIRROR={SII_UBUNTU_APT_MIRROR}",
-        # Detect container arch once — rtunnel ships one binary per Linux arch.
-        "_RT_ARCH=$(uname -m 2>/dev/null); "
-        'case "$_RT_ARCH" in arm64|aarch64) _RT_ARCH=arm64;; *) _RT_ARCH=amd64;; esac',
-        # rtunnel is statically-linked (Go) and lives read-only on GPFS at
-        # /inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel
-        # We exec it straight from there — no copy / chmod into the container.
-        '_RT_BIN="$KIT/rtunnel/linux-${_RT_ARCH}/rtunnel"',
+        # Resolve executable rtunnel: explicit override -> canonical kit ->
+        # alternate /inspire/*/global_public kit (e.g. sj-ssd3) -> /tmp/rtunnel
+        # -> ~/.local/bin/rtunnel -> PATH.
+        _build_rtunnel_lookup_shell(arch_var="_RT_ARCH", bin_var="_RT_BIN"),
+        'echo "[inspire bootstrap] rtunnel=${_RT_BIN:-missing}"',
         '_OS_ID=$(. /etc/os-release 2>/dev/null && echo "${ID:-}" || true)',
         "_OS_CODENAME=$(. /etc/os-release 2>/dev/null && "
         'echo "${VERSION_CODENAME:-${UBUNTU_CODENAME:-}}" || true)',
@@ -1332,11 +1374,10 @@ def _check_rtunnel_present_via_ws(
     """
     present_marker = "__INSPIRE_RTUNNEL_PRESENT__"
     absent_marker = "__INSPIRE_RTUNNEL_ABSENT__"
+    lookup = _build_rtunnel_lookup_shell(arch_var="_rt_arch", bin_var="_rt_bin")
     command = (
-        "_rt_arch=$(uname -m 2>/dev/null); "
-        'case "$_rt_arch" in arm64|aarch64) _rt_arch=arm64;; *) _rt_arch=amd64;; esac; '
-        f'_kit_rt="{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{_rt_arch}}/rtunnel"; '
-        f'([ -x /tmp/rtunnel ] || [ -x "$_kit_rt" ]) && echo {present_marker} '
+        f"{lookup}; "
+        f'[ -n "$_rt_bin" ] && [ -x "$_rt_bin" ] && echo {present_marker} '
         f"|| echo {absent_marker}"
     )
     return _probe_terminal_command_markers_via_ws(
