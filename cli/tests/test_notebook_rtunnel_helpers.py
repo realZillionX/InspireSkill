@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 import base64
+import os
+import shutil
+import stat
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -1149,12 +1155,12 @@ def test_build_rtunnel_setup_commands_supports_flexible_rtunnel_lookup() -> None
     assert 'echo "[inspire bootstrap] rtunnel=${_RT_BIN:-missing}"' in script
 
 
-def test_rtunnel_lookup_shell_priority_in_real_bash(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    import os
-    import stat
-    import subprocess
-
-    def make_bin(path, executable: bool = True) -> str:
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="requires POSIX bash and executable bit semantics",
+)
+def test_rtunnel_lookup_shell_priority_in_real_bash(tmp_path: Path) -> None:
+    def make_bin(path: Path, executable: bool = True) -> str:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         mode = stat.S_IRUSR | stat.S_IWUSR | (stat.S_IXUSR if executable else 0)
@@ -1164,11 +1170,14 @@ def test_rtunnel_lookup_shell_priority_in_real_bash(tmp_path) -> None:  # type: 
     # Replace /inspire with a sandbox root so the test exercises every fallback
     # tier deterministically regardless of host mounts.
     fake_inspire = tmp_path / "inspire"
-    lookup = _build_rtunnel_lookup_shell(arch_var="_RT_ARCH", bin_var="_RT_BIN").replace(
-        "/inspire/", f"{fake_inspire}/"
-    ).replace("/tmp/rtunnel", str(tmp_path / "tmp_rtunnel"))
+    tmp_rt_path = tmp_path / "tmp_rtunnel"
+    lookup = (
+        _build_rtunnel_lookup_shell(arch_var="_RT_ARCH", bin_var="_RT_BIN")
+        .replace("/inspire/", f"{fake_inspire}/")
+        .replace("/tmp/rtunnel", str(tmp_rt_path))
+    )
 
-    def run_lookup(env_extra: dict[str, str], home_dir, path_dir) -> str:
+    def run_lookup(env_extra: dict[str, str], home_dir: Path, path_dir: Path) -> str:
         env = {
             "HOME": str(home_dir),
             "PATH": f"{path_dir}:/usr/bin:/bin",
@@ -1201,21 +1210,38 @@ def test_rtunnel_lookup_shell_priority_in_real_bash(tmp_path) -> None:  # type: 
     local_rt = make_bin(home_dir / ".local" / "bin" / "rtunnel")
     assert run_lookup({}, home_dir, path_dir) == local_rt
 
+    # 3b. A directory at /tmp/rtunnel is ignored rather than treated as executable
+    tmp_rt_path.mkdir()
+    assert run_lookup({}, home_dir, path_dir) == local_rt
+    tmp_rt_path.rmdir()
+
     # 4. /tmp/rtunnel takes precedence over ~/.local/bin/rtunnel
-    tmp_rt = make_bin(tmp_path / "tmp_rtunnel")
+    tmp_rt = make_bin(tmp_rt_path)
     assert run_lookup({}, home_dir, path_dir) == tmp_rt
 
     # 5. Alternate storage pool (/inspire/sj-ssd3/global_public/...) beats /tmp/rtunnel
     arch = subprocess.check_output(["uname", "-m"], text=True).strip()
     norm_arch = "arm64" if arch in ("arm64", "aarch64") else "amd64"
     sj_rt = make_bin(
-        fake_inspire / "sj-ssd3" / "global_public" / INSPIRE_BOOTSTRAP_RELPATH / "rtunnel" / f"linux-{norm_arch}" / "rtunnel"
+        fake_inspire
+        / "sj-ssd3"
+        / "global_public"
+        / INSPIRE_BOOTSTRAP_RELPATH
+        / "rtunnel"
+        / f"linux-{norm_arch}"
+        / "rtunnel"
     )
     assert run_lookup({}, home_dir, path_dir) == sj_rt
 
     # 6. Canonical /inspire/hdd/global_public/... beats alternate storage pool
     hdd_rt = make_bin(
-        fake_inspire / "hdd" / "global_public" / INSPIRE_BOOTSTRAP_RELPATH / "rtunnel" / f"linux-{norm_arch}" / "rtunnel"
+        fake_inspire
+        / "hdd"
+        / "global_public"
+        / INSPIRE_BOOTSTRAP_RELPATH
+        / "rtunnel"
+        / f"linux-{norm_arch}"
+        / "rtunnel"
     )
     assert run_lookup({}, home_dir, path_dir) == hdd_rt
 
@@ -1226,6 +1252,72 @@ def test_rtunnel_lookup_shell_priority_in_real_bash(tmp_path) -> None:  # type: 
     # 8. Non-executable INSPIRE_RTUNNEL_BIN falls through cleanly to canonical kit
     bad_custom_rt = make_bin(tmp_path / "custom" / "rtunnel_noexec", executable=False)
     assert run_lookup({INSPIRE_RTUNNEL_BIN_ENV: bad_custom_rt}, home_dir, path_dir) == hdd_rt
+
+    # 9. Directory INSPIRE_RTUNNEL_BIN falls through cleanly to canonical kit
+    custom_dir = tmp_path / "custom_dir"
+    custom_dir.mkdir()
+    assert run_lookup({INSPIRE_RTUNNEL_BIN_ENV: str(custom_dir)}, home_dir, path_dir) == hdd_rt
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="requires POSIX bash",
+)
+def test_inspire_rtunnel_running_matches_custom_binary_name() -> None:
+    commands = build_rtunnel_setup_commands(
+        port=31337,
+        ssh_port=22222,
+        ssh_public_key="ssh-ed25519 AAA",
+    )
+    fn_line = next(line for line in commands if line.startswith("_inspire_rtunnel_running()"))
+
+    def check(rt_bin: str, fake_ps: str) -> bool:
+        script = (
+            "PORT=31337\n"
+            f"_RT_BIN={rt_bin!r}\n"
+            'ps(){ printf "%s\\n" "$FAKE_PS"; }\n'
+            f"{fn_line}\n"
+            "_inspire_rtunnel_running\n"
+        )
+        proc = subprocess.run(
+            ["bash", "-c", script],
+            env={"PATH": "/usr/bin:/bin", "FAKE_PS": fake_ps},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return proc.returncode == 0
+
+    assert check(
+        "/inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-amd64/rtunnel",
+        "root 123 1 0 00:00 ? 00:00:00 "
+        "/inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-amd64/rtunnel "
+        "22222 31337",
+    )
+    assert check(
+        "/workspace/rtunnel-linux-arm64",
+        "root 123 1 0 00:00 ? 00:00:00 /workspace/rtunnel-linux-arm64 22222 31337",
+    )
+    assert check(
+        "/opt/my tools/custom-tunnel",
+        "root 123 1 0 00:00 ? 00:00:00 /opt/my tools/custom-tunnel 22222 31337",
+    )
+    assert check(
+        "",
+        "root 123 1 0 00:00 ? 00:00:00 /tmp/rtunnel 127.0.0.1:22222 :31337",
+    )
+    assert not check(
+        "/opt/my tools/custom-tunnel",
+        "root 31337 1 0 00:00 ? 00:00:00 /opt/my tools/custom-tunnel 22222 31338",
+    )
+    assert not check(
+        "/tmp/rtunnel",
+        "root 123 1 0 00:00 ? 00:00:00 /tmp/rtunnel 22222 313370",
+    )
+    assert not check(
+        "/opt/my tools/custom-tunnel",
+        "root 31337 1 0 00:00 ? 00:00:00 awk BEGIN{bin=ENVIRON[\"_RT_MATCH_BIN\"]}",
+    )
 
 
 def test_openssh_failure_probe_checks_marker_file(

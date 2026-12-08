@@ -906,15 +906,13 @@ def run_notebook_ssh(
         )
         return
     except browser_api_module.RtunnelMissingInContainerError:
-        # Structured failure: the offline SSH-bootstrap kit isn't reachable
-        # from this container (neither /tmp/rtunnel was produced from the kit
-        # cp step nor did a runnable rtunnel appear). The kit lives at a
-        # fixed global_public path and is expected to be mounted in every
-        # notebook; if you see this, the platform mount is missing.
+        # Structured failure: no executable rtunnel binary was found in the
+        # container across INSPIRE_RTUNNEL_BIN, global_public bootstrap kits,
+        # /tmp/rtunnel, ~/.local/bin/rtunnel, or PATH.
         _handle_error(
             ctx,
             "SetupError",
-            "SSH bootstrap 失败：在容器里没能从 global_public kit 拿到 rtunnel。",
+            "SSH bootstrap 失败：在容器里未找到可执行的 rtunnel。",
             EXIT_API_ERROR,
             hint=(
                 "检查：\n"
