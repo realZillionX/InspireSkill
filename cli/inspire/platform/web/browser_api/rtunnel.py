@@ -98,21 +98,25 @@ def _build_rtunnel_lookup_shell(
         f'{arch_var}=$(uname -m 2>/dev/null); '
         f'case "${arch_var}" in arm64|aarch64) {arch_var}=arm64;; *) {arch_var}=amd64;; esac; '
         f'{bin_var}=""; '
-        f'if [ -n "${{{INSPIRE_RTUNNEL_BIN_ENV}:-}}" ] && [ -x "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ]; then '
+        f'if [ -n "${{{INSPIRE_RTUNNEL_BIN_ENV}:-}}" ] '
+        f'&& [ -f "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ] '
+        f'&& [ -x "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ]; then '
         f'{bin_var}="${{{INSPIRE_RTUNNEL_BIN_ENV}}}"; fi; '
-        f'if [ -z "${bin_var}" ] && [ -x "{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel" ]; then '
+        f'if [ -z "${bin_var}" ] '
+        f'&& [ -f "{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel" ] '
+        f'&& [ -x "{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel" ]; then '
         f'{bin_var}="{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel"; fi; '
         f'if [ -z "${bin_var}" ]; then '
         f'for _rt_cand in /inspire/*/global_public/{INSPIRE_BOOTSTRAP_RELPATH}/rtunnel/linux-"${{{arch_var}}}"/rtunnel; do '
-        f'if [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
+        f'if [ -f "$_rt_cand" ] && [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
         f'done; fi; '
         f'if [ -z "${bin_var}" ]; then '
         f'for _rt_cand in /tmp/rtunnel "${{HOME:-/root}}/.local/bin/rtunnel"; do '
-        f'if [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
+        f'if [ -f "$_rt_cand" ] && [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
         f'done; fi; '
         f'if [ -z "${bin_var}" ]; then '
         f'_rt_path=$(command -v rtunnel 2>/dev/null || true); '
-        f'if [ -n "$_rt_path" ] && [ -x "$_rt_path" ]; then {bin_var}="$_rt_path"; fi; '
+        f'if [ -n "$_rt_path" ] && [ -f "$_rt_path" ] && [ -x "$_rt_path" ]; then {bin_var}="$_rt_path"; fi; '
         f'fi'
     )
 
@@ -159,9 +163,11 @@ def build_rtunnel_setup_commands(
     """Build the shell emitted into a notebook container to bring up sshd +
     rtunnel.
 
-    rtunnel is always read from the global_public kit. OpenSSH install or
-    version correction always uses the SII internal Ubuntu apt mirror selected
-    from the container's Ubuntu codename.
+    rtunnel is resolved via ``_build_rtunnel_lookup_shell()`` (explicit
+    ``$INSPIRE_RTUNNEL_BIN``, canonical/alternate ``global_public`` kits,
+    ``/tmp/rtunnel``, ``~/.local/bin/rtunnel``, or ``PATH``). OpenSSH install
+    or version correction always uses the SII internal Ubuntu apt mirror
+    selected from the container's Ubuntu codename.
     """
     key_line = _authorized_keys_setup_command(ssh_public_key)
 
@@ -170,7 +176,6 @@ def build_rtunnel_setup_commands(
         f"SSH_PORT={ssh_port}",
         key_line,
         f"BOOTSTRAP_SENTINEL={BOOTSTRAP_SENTINEL}",
-        f"KIT={INSPIRE_BOOTSTRAP_ROOT}",
         f"OPENSSH_INSTALL_FAILED_FILE={OPENSSH_INSTALL_FAILED_FILE}",
         f"OPENSSH_INSTALL_LOG={OPENSSH_INSTALL_LOG}",
         f"SII_UBUNTU_APT_MIRROR={SII_UBUNTU_APT_MIRROR}",
@@ -193,9 +198,14 @@ def build_rtunnel_setup_commands(
         '_fail_openssh(){ touch "$OPENSSH_INSTALL_FAILED_FILE"; '
         'echo "[inspire bootstrap] ERROR: $1" | tee -a "$OPENSSH_INSTALL_LOG"; }',
         '_inspire_sshd_running(){ ps -ef | grep -q "[s]shd -p $SSH_PORT"; }',
-        "_inspire_rtunnel_running(){ ps -ef | "
-        'grep -Eq "[r]tunnel .*([[:space:]]|:)$PORT([[:space:]]|$)"; }',
-        'if [ -f "$BOOTSTRAP_SENTINEL" ] && [ -x "$_RT_BIN" ] '
+        '_inspire_rtunnel_running(){ ps -ef | _RT_MATCH_BIN="$_RT_BIN" _RT_MATCH_PORT="$PORT" '
+        "awk 'BEGIN{bin=ENVIRON[\"_RT_MATCH_BIN\"]; port=ENVIRON[\"_RT_MATCH_PORT\"]; "
+        'pre="([ \\t]|:)" port "([ \\t]|$)"; '
+        'rre="(^|[ \\t/])[r]tunnel[^ \\t]*[ \\t](.*[ \\t:])?" port "([ \\t]|$)"} '
+        "($0 ~ rre){found=1; exit 0} "
+        '(bin != "" && (p=index($0, bin " ")) > 0 && substr($0, p+length(bin)) ~ pre)'
+        "{found=1; exit 0} END{exit found?0:1}'; }",
+        'if [ -f "$BOOTSTRAP_SENTINEL" ] && [ -f "$_RT_BIN" ] && [ -x "$_RT_BIN" ] '
         "&& [ -x /usr/sbin/sshd ] && _inspire_sshd_running "
         "&& _inspire_rtunnel_running; then "
         'rm -f "$OPENSSH_INSTALL_FAILED_FILE"; '
@@ -298,7 +308,7 @@ def build_rtunnel_setup_commands(
 
     # Sentinel bookkeeping (both pieces in place → sentinel set; else clear).
     cmd_lines.append(
-        'if [ -x "$_RT_BIN" ] && [ -x /usr/sbin/sshd ] '
+        'if [ -f "$_RT_BIN" ] && [ -x "$_RT_BIN" ] && [ -x /usr/sbin/sshd ] '
         '&& [ ! -f "$OPENSSH_INSTALL_FAILED_FILE" ]; then '
         'touch "$BOOTSTRAP_SENTINEL"; '
         'else rm -f "$BOOTSTRAP_SENTINEL"; fi'
@@ -336,21 +346,22 @@ def build_rtunnel_setup_commands(
     )
 
     # Start rtunnel server: listen on PORT (WSS-reachable from the platform
-    # Bridge), forward to 127.0.0.1:SSH_PORT. Exec'd directly from GPFS.
+    # Bridge), forward to 127.0.0.1:SSH_PORT.
     cmd_lines.append(
-        'if [ -x "$_RT_BIN" ] && ! ps -ef | '
-        'grep -Eq "[r]tunnel .*([[:space:]]|:)$PORT([[:space:]]|$)"; then '
+        'if [ -f "$_RT_BIN" ] && [ -x "$_RT_BIN" ] && ! _inspire_rtunnel_running; then '
         'nohup "$_RT_BIN" "$SSH_PORT" "$PORT" '
         ">/tmp/rtunnel-server.log 2>&1 & fi"
     )
 
     # Status markers for the client-side terminal tailer.
     cmd_lines.append(
-        'if ps -ef | grep -Eq "[r]tunnel .*([[:space:]]|:)$PORT([[:space:]]|$)"; then '
+        "if _inspire_rtunnel_running; then "
         'echo "INSPIRE_RTUNNEL_STATUS=running"; '
         'else echo "INSPIRE_RTUNNEL_STATUS=not_running"; fi'
     )
-    cmd_lines.append(f'if [ ! -x "$_RT_BIN" ]; then echo {RTUNNEL_MISSING_MARKER}; fi')
+    cmd_lines.append(
+        f'if [ ! -f "$_RT_BIN" ] || [ ! -x "$_RT_BIN" ]; then echo {RTUNNEL_MISSING_MARKER}; fi'
+    )
     cmd_lines.append(
         f'if [ -f "$OPENSSH_INSTALL_FAILED_FILE" ]; then echo {OPENSSH_INSTALL_FAILED_MARKER}; fi'
     )
@@ -1252,7 +1263,7 @@ def _send_setup_command_via_terminal_ws(
 
 
 class RtunnelMissingInContainerError(RuntimeError):
-    """Raised when the global_public rtunnel executable is unavailable."""
+    """Raised when no executable rtunnel binary is available in the container."""
 
 
 class OpenSSHInternalInstallError(RuntimeError):
@@ -1377,7 +1388,7 @@ def _check_rtunnel_present_via_ws(
     lookup = _build_rtunnel_lookup_shell(arch_var="_rt_arch", bin_var="_rt_bin")
     command = (
         f"{lookup}; "
-        f'[ -n "$_rt_bin" ] && [ -x "$_rt_bin" ] && echo {present_marker} '
+        f'[ -n "$_rt_bin" ] && [ -f "$_rt_bin" ] && [ -x "$_rt_bin" ] && echo {present_marker} '
         f"|| echo {absent_marker}"
     )
     return _probe_terminal_command_markers_via_ws(
