@@ -917,15 +917,15 @@ def run_notebook_ssh(
             hint=(
                 "检查：\n"
                 "  1. 确认容器内存在可执行的 rtunnel，CLI 会依次查找：\n"
-                "     - 容器环境变量 `$INSPIRE_RTUNNEL_BIN`\n"
+                "     - 容器环境变量 `$INSPIRE_RTUNNEL_BIN`（需由新开 Jupyter 终端继承，如镜像 `ENV` 或 `~/.bashrc`）\n"
                 "     - `/inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel`\n"
                 "     - 其他存储池的 `/inspire/*/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel`（如 `sj-ssd3`）\n"
                 "     - `/tmp/rtunnel`、`~/.local/bin/rtunnel` 或 `PATH` 中的 `rtunnel`\n"
                 "  2. 如果当前分区（例如 `sj-ssd3`）未部署 `global_public` bootstrap kit，\n"
-                "     可将对应架构的 `rtunnel` 放到 `~/.local/bin/rtunnel`、`PATH` 目录或设置 `INSPIRE_RTUNNEL_BIN`，\n"
+                "     可将对应架构（`amd64`/`arm64`）的 `rtunnel` 放到 `~/.local/bin/rtunnel`、`PATH` 目录或通过镜像 `ENV`/`~/.bashrc` 设置 `INSPIRE_RTUNNEL_BIN`，\n"
                 "     或联系平台运维在该分区的 `global_public` 补齐 bootstrap kit。\n"
-                "  3. 如果 rtunnel 已存在但 bootstrap 仍失败，跑 `inspire --debug notebook connection refresh ...`\n"
-                "     看 trace 再开 issue。"
+                "  3. 如果 rtunnel 已存在但 bootstrap 仍失败，请检查容器内 `/tmp/rtunnel-server.log`（确认无架构不匹配等启动错误），\n"
+                "     或跑 `inspire --debug notebook connection refresh ...` 看 trace 再开 issue。"
             ),
         )
         return

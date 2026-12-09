@@ -1,7 +1,8 @@
 """rtunnel binary helpers for SSH ProxyCommand access (LOCAL machine).
 
-The *container-side* rtunnel bootstrap is handled by the global_public offline
-kit (see :mod:`inspire.platform.web.browser_api.rtunnel`). This module runs on
+The *container-side* rtunnel binary is resolved inside the notebook container
+(from ``$INSPIRE_RTUNNEL_BIN``, ``global_public`` offline kits, or local
+paths; see :mod:`inspire.platform.web.browser_api.rtunnel`). This module runs on
 the user's laptop to provide rtunnel for the SSH ProxyCommand — on laptops we
 can't mount GPFS, so the binary is downloaded once from the upstream nightly
 release on first use and cached under ``~/.cache/inspire-skill/``.
@@ -17,8 +18,8 @@ from pathlib import Path
 from .models import TunnelConfig, TunnelError
 
 # Upstream nightly release — includes stdio:// mode for SSH ProxyCommand support.
-# Local-only: container-side rtunnel comes from the global_public kit and never
-# from this URL.
+# Local-only: container-side rtunnel is resolved inside the container and never
+# downloaded from this URL during bootstrap.
 _RTUNNEL_RELEASE_BASE_URL = "https://github.com/Sarfflow/rtunnel/releases/download/nightly"
 
 
