@@ -23,7 +23,7 @@ inspire notebook scp <notebook> ./config.yaml "$REMOTE_ROOT/repo/config.yaml"
 | Project Personal | `/inspire/<tier>/project/<topic>/<path-user>/...` | Per-project, per-user workspace for code checkouts, scripts, and debug outputs |
 | Project Public | `/inspire/<tier>/project/<topic>/public/...` | Shared across project members for datasets, weights, checkpoints, and batch outputs |
 | Global Personal | `/inspire/<tier>/global_user/<path-user>/...` | Cross-project personal storage for small utilities and cross-project file staging |
-| Global Public | `/inspire/hdd/global_public/...` | Platform-wide shared storage (typically read-only for regular accounts) |
+| Global Public | `/inspire/<tier>/global_public/...` (canonical: `/inspire/hdd/global_public/...`) | Platform-wide shared storage (typically read-only for regular accounts) |
 
 `<path-user>` is the directory name assigned on shared storage and may differ from your login username. Inspect the mounted directories inside a Notebook in the target Project rather than guessing from your login name.
 
@@ -38,7 +38,7 @@ Official datasets mounted with `--dataset` appear read-only at `/inspire/dataset
 | qb-ilm (`qb_prod_ipfs01`) | `/inspire/qb-ilm/project/<topic>/` | High-capacity pool with near-SSD sequential read throughput |
 | qb-ilm2 (`qb_prod_ipfs02`) | `/inspire/qb-ilm2/project/<topic>/` | Newer high-capacity pool with ample free space; preferred for new large datasets |
 
-`global_public` exists only on `hdd`. Use project personal or project public paths when you need `ssd`, `qb-ilm`, or `qb-ilm2` throughput.
+`global_public` is canonically mounted on `hdd` (`/inspire/hdd/global_public`), though alternate storage pools (for example Ascend `sj-ssd3`) may expose `/inspire/<pool>/global_public` instead. Use project personal or project public paths when you need `ssd`, `qb-ilm`, or `qb-ilm2` throughput.
 
 ## Mount Isolation & Access Modes
 

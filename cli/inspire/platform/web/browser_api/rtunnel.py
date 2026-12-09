@@ -78,6 +78,10 @@ INSPIRE_BOOTSTRAP_ROOT = f"/inspire/hdd/global_public/{INSPIRE_BOOTSTRAP_RELPATH
 INSPIRE_RTUNNEL_BIN_ENV = "INSPIRE_RTUNNEL_BIN"
 
 
+_SHELL_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_RTUNNEL_LOOKUP_SCRATCH_VARS = frozenset({"_rt_cand", "_rt_path"})
+
+
 def _build_rtunnel_lookup_shell(
     *,
     arch_var: str = "_RT_ARCH",
@@ -93,8 +97,21 @@ def _build_rtunnel_lookup_shell(
       4. ``/tmp/rtunnel``
       5. ``${HOME:-/root}/.local/bin/rtunnel``
       6. ``command -v rtunnel`` (image-bundled or shared project ``PATH`` binary)
+
+    Internal scratch shell variables ``_rt_cand`` and ``_rt_path`` are used by
+    the snippet; callers must pass distinct POSIX identifiers for ``arch_var``
+    and ``bin_var`` that do not collide with those names.
     """
+    for label, name in (("arch_var", arch_var), ("bin_var", bin_var)):
+        if not _SHELL_IDENT_RE.fullmatch(name):
+            raise ValueError(f"{label} must be a valid POSIX shell identifier: {name!r}")
+        if name in _RTUNNEL_LOOKUP_SCRATCH_VARS:
+            raise ValueError(f"{label} collides with internal lookup variable: {name!r}")
+    if arch_var == bin_var:
+        raise ValueError("arch_var and bin_var must be distinct shell identifiers")
+
     return (
+        "{ shopt -u failglob; } 2>/dev/null || true; "
         f'{arch_var}=$(uname -m 2>/dev/null); '
         f'case "${arch_var}" in arm64|aarch64) {arch_var}=arm64;; *) {arch_var}=amd64;; esac; '
         f'{bin_var}=""; '
@@ -183,6 +200,10 @@ def build_rtunnel_setup_commands(
         # alternate /inspire/*/global_public kit (e.g. sj-ssd3) -> /tmp/rtunnel
         # -> ~/.local/bin/rtunnel -> PATH.
         _build_rtunnel_lookup_shell(arch_var="_RT_ARCH", bin_var="_RT_BIN"),
+        f'if [ -n "${{{INSPIRE_RTUNNEL_BIN_ENV}:-}}" ] '
+        f'&& {{ [ ! -f "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ] || [ ! -x "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ]; }}; then '
+        f'echo "[inspire bootstrap] WARNING: {INSPIRE_RTUNNEL_BIN_ENV}=${{{INSPIRE_RTUNNEL_BIN_ENV}}} '
+        'is not an executable file; falling back"; fi',
         'echo "[inspire bootstrap] rtunnel=${_RT_BIN:-missing}"',
         '_OS_ID=$(. /etc/os-release 2>/dev/null && echo "${ID:-}" || true)',
         "_OS_CODENAME=$(. /etc/os-release 2>/dev/null && "
@@ -200,8 +221,8 @@ def build_rtunnel_setup_commands(
         '_inspire_sshd_running(){ ps -ef | grep -q "[s]shd -p $SSH_PORT"; }',
         '_inspire_rtunnel_running(){ ps -ef | _RT_MATCH_BIN="$_RT_BIN" _RT_MATCH_PORT="$PORT" '
         "awk 'BEGIN{bin=ENVIRON[\"_RT_MATCH_BIN\"]; port=ENVIRON[\"_RT_MATCH_PORT\"]; "
-        'pre="([ \\t]|:)" port "([ \\t]|$)"; '
-        'rre="(^|[ \\t/])[r]tunnel[^ \\t]*[ \\t](.*[ \\t:])?" port "([ \\t]|$)"} '
+        'pre="([ \\t]|:)" port "[ \\t]*$"; '
+        'rre="(^|[ \\t/])[r]tunnel([-.][^ \\t/]*)?[ \\t]+[^ \\t]+.*([ \\t]|:)" port "[ \\t]*$"} '
         "($0 ~ rre){found=1; exit 0} "
         '(bin != "" && (p=index($0, bin " ")) > 0 && substr($0, p+length(bin)) ~ pre)'
         "{found=1; exit 0} END{exit found?0:1}'; }",
@@ -2297,11 +2318,11 @@ def _setup_notebook_rtunnel_sync(
                     "OpenSSH install/correction failed. "
                     "This bootstrap path requires the SII internal Ubuntu apt mirror."
                 )
-            # Detect the "no rtunnel in image + no public network" case up
-            # front so the CLI can surface a structured repair hint instead
-            # of making the user sit through a 120s proxy-verify timeout.
-            # ``None`` (probe inconclusive) falls through to verify so a
-            # transient WS glitch doesn't get blamed on image prep.
+            # Detect a missing rtunnel binary up front so the CLI can surface a
+            # structured repair hint instead of making the user sit through a
+            # 120s proxy-verify timeout. ``None`` (probe inconclusive) falls
+            # through to verify so a transient WS glitch does not mask a working
+            # container.
             rtunnel_present = _check_rtunnel_present_via_ws(
                 context=context,
                 lab_frame=lab_frame,
@@ -2309,8 +2330,10 @@ def _setup_notebook_rtunnel_sync(
             _log.debug("rtunnel_present=%s", rtunnel_present)
             if rtunnel_present is False:
                 raise RtunnelMissingInContainerError(
-                    "rtunnel binary missing inside the notebook container, "
-                    "and bootstrap could not fetch one (no public network)."
+                    "No executable rtunnel binary found inside the notebook container "
+                    "(checked $INSPIRE_RTUNNEL_BIN, /inspire/hdd/global_public and "
+                    "/inspire/*/global_public bootstrap kits, /tmp/rtunnel, "
+                    "~/.local/bin/rtunnel, and PATH)."
                 )
             _capture_terminal_debug_artifact(page=page)
             return _verify_and_cache_rtunnel_proxy(

@@ -1206,9 +1206,10 @@ def test_rtunnel_lookup_shell_priority_in_real_bash(tmp_path: Path) -> None:
     path_rt = make_bin(path_dir / "rtunnel", executable=True)
     assert run_lookup({}, home_dir, path_dir) == path_rt
 
-    # 3. ~/.local/bin/rtunnel takes precedence over PATH
+    # 3. ~/.local/bin/rtunnel takes precedence over PATH (including under inherited failglob)
     local_rt = make_bin(home_dir / ".local" / "bin" / "rtunnel")
     assert run_lookup({}, home_dir, path_dir) == local_rt
+    assert run_lookup({"BASHOPTS": "failglob"}, home_dir, path_dir) == local_rt
 
     # 3b. A directory at /tmp/rtunnel is ignored rather than treated as executable
     tmp_rt_path.mkdir()
@@ -1318,6 +1319,98 @@ def test_inspire_rtunnel_running_matches_custom_binary_name() -> None:
         "/opt/my tools/custom-tunnel",
         "root 31337 1 0 00:00 ? 00:00:00 awk BEGIN{bin=ENVIRON[\"_RT_MATCH_BIN\"]}",
     )
+    # Port must be the trailing listening port, not a forward target or unrelated script arg.
+    assert not check(
+        "",
+        "root 123 1 0 00:00 ? 00:00:00 /tmp/rtunnel 31337 40000",
+    )
+    assert not check(
+        "",
+        "root 123 1 0 00:00 ? 00:00:00 python3 /opt/rtunnel_watch.py 31337",
+    )
+    assert not check(
+        "",
+        "root 123 1 0 00:00 ? 00:00:00 /tmp/rtunnel 31337",
+    )
+
+
+def test_rtunnel_lookup_shell_validates_variable_names() -> None:
+    with pytest.raises(ValueError, match="valid POSIX shell identifier"):
+        _build_rtunnel_lookup_shell(arch_var="bad-name")
+    with pytest.raises(ValueError, match="collides with internal lookup variable"):
+        _build_rtunnel_lookup_shell(bin_var="_rt_cand")
+    with pytest.raises(ValueError, match="distinct shell identifiers"):
+        _build_rtunnel_lookup_shell(arch_var="_RT_SAME", bin_var="_RT_SAME")
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="requires POSIX bash",
+)
+def test_rtunnel_setup_script_syntax_and_probe_execution_in_real_bash(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    # Full setup script must pass bash syntax check.
+    setup_script = "\n".join(
+        build_rtunnel_setup_commands(
+            port=31337,
+            ssh_port=22222,
+            ssh_public_key="ssh-ed25519 AAA",
+        )
+    )
+    proc = subprocess.run(
+        ["bash", "-n"],
+        input=setup_script,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+    # Capture and execute the exact presence-probe shell command under bash (including failglob).
+    captured: dict[str, object] = {}
+
+    def fake_probe(**kwargs):  # type: ignore[no-untyped-def]
+        captured.update(kwargs)
+        return None
+
+    monkeypatch.setattr(rtunnel_module, "_probe_terminal_command_markers_via_ws", fake_probe)
+    _check_rtunnel_present_via_ws(context=object(), lab_frame=object())
+
+    probe_cmd = (
+        str(captured["command"])
+        .replace("/inspire/", f"{tmp_path / 'inspire'}/")
+        .replace("/tmp/rtunnel", str(tmp_path / "tmp_rtunnel"))
+    )
+    home_dir = tmp_path / "home"
+    home_dir.mkdir()
+    base_env = {"HOME": str(home_dir), "PATH": "/usr/bin:/bin", "BASHOPTS": "failglob"}
+
+    absent = subprocess.run(
+        ["bash", "-c", probe_cmd],
+        env=base_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "__INSPIRE_RTUNNEL_ABSENT__" in absent.stdout
+    assert "__INSPIRE_RTUNNEL_PRESENT__" not in absent.stdout
+
+    local_rt = home_dir / ".local" / "bin" / "rtunnel"
+    local_rt.parent.mkdir(parents=True)
+    local_rt.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    os.chmod(local_rt, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+
+    present = subprocess.run(
+        ["bash", "-c", probe_cmd],
+        env=base_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "__INSPIRE_RTUNNEL_PRESENT__" in present.stdout
+    assert "__INSPIRE_RTUNNEL_ABSENT__" not in present.stdout
 
 
 def test_openssh_failure_probe_checks_marker_file(
