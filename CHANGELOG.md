@@ -2,6 +2,11 @@
 
 各版本条目记录该版本发布时的用户可见变化；当前用法以 README 和 CLI Help 为准。
 
+## v7.2.4
+
+修复：
+- Notebook SSH 容器侧 `rtunnel` 查找与存在性探测统一支持多级回退：优先支持环境变量 `INSPIRE_RTUNNEL_BIN`，除标准 `/inspire/hdd/global_public` 路径外，自动探测其他存储池的 `/inspire/*/global_public` 路径，并回退至 `/tmp/rtunnel`、`~/.local/bin/rtunnel` 与 `PATH`；同时兼容自定义二进制名的进程存活检测，完善缺失时的排查提示与参考文档（#118）。
+
 ## v7.2.3
 
 修复：
