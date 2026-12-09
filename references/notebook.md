@@ -64,6 +64,7 @@ The CLI probes `nvidia-smi` over `JupyterTerminal` once per `(account, base_url,
 
 - Every `notebook` command accepts `--account <alias>` to operate on another account without changing the saved default account. Connection caches and remembered targets (`notebook connection list|status|refresh|forget|prune` and `notebook connection target list|forget`) are strictly isolated per account.
 - **Newly created SSH-capable Notebooks** do not have a cached SSH bridge yet: run `inspire notebook connection refresh <name> --workspace <workspace>` once before calling `exec`, `shell`, or `scp` (or run `ssh` / `ssh-config`, which bootstrap the bridge automatically). Restricted `H100`/`H200` Notebooks skip this step and use `JupyterTerminal` directly.
+- **Container-side `rtunnel` lookup:** During SSH bootstrap, the container resolves an executable `rtunnel` in order: `$INSPIRE_RTUNNEL_BIN` (inherited by new Jupyter terminals via image `ENV` or `~/.bashrc`), `/inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel`, any mounted `/inspire/*/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel` (for alternate storage pools such as `sj-ssd3`), `/tmp/rtunnel`, `~/.local/bin/rtunnel`, and `PATH`.
 - `ssh-config` includes the account alias in the default SSH `Host` name (overridable with `--host`) and pins `--account` inside the generated `ProxyCommand` so VS Code Remote SSH and native `ssh` / `rsync` always use the right account.
 
 ## 4. File Transfer & Shared Storage Relay

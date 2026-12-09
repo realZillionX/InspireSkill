@@ -63,14 +63,79 @@ OPENSSH_INSTALL_LOG = "/tmp/inspire-openssh-install.log"
 SII_UBUNTU_APT_MIRROR = "http://nexus.sii.shaipower.online/repository/ubuntu"
 
 # Canonical path of the InspireSkill offline SSH-bootstrap kit on the Inspire
-# platform's global_public fileset — mounted read-only in every notebook
-# container:
+# platform's global_public fileset — mounted read-only in standard notebook
+# containers:
 #   <root>/rtunnel/linux-{amd64,arm64}/rtunnel   (static Go binary)
 #
-# This is the canonical offline source for rtunnel. OpenSSH is installed or
-# corrected through the SII internal Ubuntu apt mirror selected from the
-# container's /etc/os-release codename.
-INSPIRE_BOOTSTRAP_ROOT = "/inspire/hdd/global_public/inspire-skill-bootstrap/v1"
+# Workspaces on alternate storage pools (for example Ascend `sj-ssd3`) may not
+# mount `/inspire/hdd/global_public`. Container-side lookup therefore tries the
+# canonical kit first and falls back to any `/inspire/*/global_public` kit,
+# explicit `INSPIRE_RTUNNEL_BIN`, `/tmp/rtunnel`, `~/.local/bin/rtunnel`, and
+# `PATH`. OpenSSH is installed or corrected through the SII internal Ubuntu apt
+# mirror selected from the container's /etc/os-release codename.
+INSPIRE_BOOTSTRAP_RELPATH = "inspire-skill-bootstrap/v1"
+INSPIRE_BOOTSTRAP_ROOT = f"/inspire/hdd/global_public/{INSPIRE_BOOTSTRAP_RELPATH}"
+INSPIRE_RTUNNEL_BIN_ENV = "INSPIRE_RTUNNEL_BIN"
+
+
+_SHELL_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_RTUNNEL_LOOKUP_SCRATCH_VARS = frozenset({"_rt_cand", "_rt_path"})
+
+
+def _build_rtunnel_lookup_shell(
+    *,
+    arch_var: str = "_RT_ARCH",
+    bin_var: str = "_RT_BIN",
+) -> str:
+    """Build a POSIX-compatible shell snippet resolving an executable ``rtunnel``.
+
+    Lookup priority inside the container:
+      1. ``$INSPIRE_RTUNNEL_BIN`` (explicit container-side override)
+      2. Canonical ``/inspire/hdd/global_public/inspire-skill-bootstrap/v1`` kit
+      3. Any mounted storage tier's ``/inspire/*/global_public/inspire-skill-bootstrap/v1``
+         kit (supports Ascend ``sj-ssd3`` / ``sj-ssd`` and future pools)
+      4. ``/tmp/rtunnel``
+      5. ``${HOME:-/root}/.local/bin/rtunnel``
+      6. ``command -v rtunnel`` (image-bundled or shared project ``PATH`` binary)
+
+    Internal scratch shell variables ``_rt_cand`` and ``_rt_path`` are used by
+    the snippet; callers must pass distinct POSIX identifiers for ``arch_var``
+    and ``bin_var`` that do not collide with those names.
+    """
+    for label, name in (("arch_var", arch_var), ("bin_var", bin_var)):
+        if not _SHELL_IDENT_RE.fullmatch(name):
+            raise ValueError(f"{label} must be a valid POSIX shell identifier: {name!r}")
+        if name in _RTUNNEL_LOOKUP_SCRATCH_VARS:
+            raise ValueError(f"{label} collides with internal lookup variable: {name!r}")
+    if arch_var == bin_var:
+        raise ValueError("arch_var and bin_var must be distinct shell identifiers")
+
+    return (
+        "{ shopt -u failglob; } 2>/dev/null || true; "
+        f'{arch_var}=$(uname -m 2>/dev/null); '
+        f'case "${arch_var}" in arm64|aarch64) {arch_var}=arm64;; *) {arch_var}=amd64;; esac; '
+        f'{bin_var}=""; '
+        f'if [ -n "${{{INSPIRE_RTUNNEL_BIN_ENV}:-}}" ] '
+        f'&& [ -f "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ] '
+        f'&& [ -x "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ]; then '
+        f'{bin_var}="${{{INSPIRE_RTUNNEL_BIN_ENV}}}"; fi; '
+        f'if [ -z "${bin_var}" ] '
+        f'&& [ -f "{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel" ] '
+        f'&& [ -x "{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel" ]; then '
+        f'{bin_var}="{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{{arch_var}}}/rtunnel"; fi; '
+        f'if [ -z "${bin_var}" ]; then '
+        f'for _rt_cand in /inspire/*/global_public/{INSPIRE_BOOTSTRAP_RELPATH}/rtunnel/linux-"${{{arch_var}}}"/rtunnel; do '
+        f'if [ -f "$_rt_cand" ] && [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
+        f'done; fi; '
+        f'if [ -z "${bin_var}" ]; then '
+        f'for _rt_cand in /tmp/rtunnel "${{HOME:-/root}}/.local/bin/rtunnel"; do '
+        f'if [ -f "$_rt_cand" ] && [ -x "$_rt_cand" ]; then {bin_var}="$_rt_cand"; break; fi; '
+        f'done; fi; '
+        f'if [ -z "${bin_var}" ]; then '
+        f'_rt_path=$(command -v rtunnel 2>/dev/null || true); '
+        f'if [ -n "$_rt_path" ] && [ -f "$_rt_path" ] && [ -x "$_rt_path" ]; then {bin_var}="$_rt_path"; fi; '
+        f'fi'
+    )
 
 
 def _authorized_keys_setup_command(ssh_public_key: Optional[str]) -> str:
@@ -115,9 +180,11 @@ def build_rtunnel_setup_commands(
     """Build the shell emitted into a notebook container to bring up sshd +
     rtunnel.
 
-    rtunnel is always read from the global_public kit. OpenSSH install or
-    version correction always uses the SII internal Ubuntu apt mirror selected
-    from the container's Ubuntu codename.
+    rtunnel is resolved via ``_build_rtunnel_lookup_shell()`` (explicit
+    ``$INSPIRE_RTUNNEL_BIN``, canonical/alternate ``global_public`` kits,
+    ``/tmp/rtunnel``, ``~/.local/bin/rtunnel``, or ``PATH``). OpenSSH install
+    or version correction always uses the SII internal Ubuntu apt mirror
+    selected from the container's Ubuntu codename.
     """
     key_line = _authorized_keys_setup_command(ssh_public_key)
 
@@ -126,17 +193,18 @@ def build_rtunnel_setup_commands(
         f"SSH_PORT={ssh_port}",
         key_line,
         f"BOOTSTRAP_SENTINEL={BOOTSTRAP_SENTINEL}",
-        f"KIT={INSPIRE_BOOTSTRAP_ROOT}",
         f"OPENSSH_INSTALL_FAILED_FILE={OPENSSH_INSTALL_FAILED_FILE}",
         f"OPENSSH_INSTALL_LOG={OPENSSH_INSTALL_LOG}",
         f"SII_UBUNTU_APT_MIRROR={SII_UBUNTU_APT_MIRROR}",
-        # Detect container arch once — rtunnel ships one binary per Linux arch.
-        "_RT_ARCH=$(uname -m 2>/dev/null); "
-        'case "$_RT_ARCH" in arm64|aarch64) _RT_ARCH=arm64;; *) _RT_ARCH=amd64;; esac',
-        # rtunnel is statically-linked (Go) and lives read-only on GPFS at
-        # /inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel
-        # We exec it straight from there — no copy / chmod into the container.
-        '_RT_BIN="$KIT/rtunnel/linux-${_RT_ARCH}/rtunnel"',
+        # Resolve executable rtunnel: explicit override -> canonical kit ->
+        # alternate /inspire/*/global_public kit (e.g. sj-ssd3) -> /tmp/rtunnel
+        # -> ~/.local/bin/rtunnel -> PATH.
+        _build_rtunnel_lookup_shell(arch_var="_RT_ARCH", bin_var="_RT_BIN"),
+        f'if [ -n "${{{INSPIRE_RTUNNEL_BIN_ENV}:-}}" ] '
+        f'&& {{ [ ! -f "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ] || [ ! -x "${{{INSPIRE_RTUNNEL_BIN_ENV}}}" ]; }}; then '
+        f'echo "[inspire bootstrap] WARNING: {INSPIRE_RTUNNEL_BIN_ENV}=${{{INSPIRE_RTUNNEL_BIN_ENV}}} '
+        'is not an executable file; falling back"; fi',
+        'echo "[inspire bootstrap] rtunnel=${_RT_BIN:-missing}"',
         '_OS_ID=$(. /etc/os-release 2>/dev/null && echo "${ID:-}" || true)',
         "_OS_CODENAME=$(. /etc/os-release 2>/dev/null && "
         'echo "${VERSION_CODENAME:-${UBUNTU_CODENAME:-}}" || true)',
@@ -151,9 +219,14 @@ def build_rtunnel_setup_commands(
         '_fail_openssh(){ touch "$OPENSSH_INSTALL_FAILED_FILE"; '
         'echo "[inspire bootstrap] ERROR: $1" | tee -a "$OPENSSH_INSTALL_LOG"; }',
         '_inspire_sshd_running(){ ps -ef | grep -q "[s]shd -p $SSH_PORT"; }',
-        "_inspire_rtunnel_running(){ ps -ef | "
-        'grep -Eq "[r]tunnel .*([[:space:]]|:)$PORT([[:space:]]|$)"; }',
-        'if [ -f "$BOOTSTRAP_SENTINEL" ] && [ -x "$_RT_BIN" ] '
+        '_inspire_rtunnel_running(){ ps -ef | _RT_MATCH_BIN="$_RT_BIN" _RT_MATCH_PORT="$PORT" '
+        "awk 'BEGIN{bin=ENVIRON[\"_RT_MATCH_BIN\"]; port=ENVIRON[\"_RT_MATCH_PORT\"]; "
+        'pre="([ \\t]|:)" port "[ \\t]*$"; '
+        'rre="(^|[ \\t/])[r]tunnel([-.][^ \\t/]*)?[ \\t]+[^ \\t]+.*([ \\t]|:)" port "[ \\t]*$"} '
+        "($0 ~ rre){found=1; exit 0} "
+        '(bin != "" && (p=index($0, bin " ")) > 0 && substr($0, p+length(bin)) ~ pre)'
+        "{found=1; exit 0} END{exit found?0:1}'; }",
+        'if [ -f "$BOOTSTRAP_SENTINEL" ] && [ -f "$_RT_BIN" ] && [ -x "$_RT_BIN" ] '
         "&& [ -x /usr/sbin/sshd ] && _inspire_sshd_running "
         "&& _inspire_rtunnel_running; then "
         'rm -f "$OPENSSH_INSTALL_FAILED_FILE"; '
@@ -256,7 +329,7 @@ def build_rtunnel_setup_commands(
 
     # Sentinel bookkeeping (both pieces in place → sentinel set; else clear).
     cmd_lines.append(
-        'if [ -x "$_RT_BIN" ] && [ -x /usr/sbin/sshd ] '
+        'if [ -f "$_RT_BIN" ] && [ -x "$_RT_BIN" ] && [ -x /usr/sbin/sshd ] '
         '&& [ ! -f "$OPENSSH_INSTALL_FAILED_FILE" ]; then '
         'touch "$BOOTSTRAP_SENTINEL"; '
         'else rm -f "$BOOTSTRAP_SENTINEL"; fi'
@@ -294,21 +367,22 @@ def build_rtunnel_setup_commands(
     )
 
     # Start rtunnel server: listen on PORT (WSS-reachable from the platform
-    # Bridge), forward to 127.0.0.1:SSH_PORT. Exec'd directly from GPFS.
+    # Bridge), forward to 127.0.0.1:SSH_PORT.
     cmd_lines.append(
-        'if [ -x "$_RT_BIN" ] && ! ps -ef | '
-        'grep -Eq "[r]tunnel .*([[:space:]]|:)$PORT([[:space:]]|$)"; then '
+        'if [ -f "$_RT_BIN" ] && [ -x "$_RT_BIN" ] && ! _inspire_rtunnel_running; then '
         'nohup "$_RT_BIN" "$SSH_PORT" "$PORT" '
         ">/tmp/rtunnel-server.log 2>&1 & fi"
     )
 
     # Status markers for the client-side terminal tailer.
     cmd_lines.append(
-        'if ps -ef | grep -Eq "[r]tunnel .*([[:space:]]|:)$PORT([[:space:]]|$)"; then '
+        "if _inspire_rtunnel_running; then "
         'echo "INSPIRE_RTUNNEL_STATUS=running"; '
         'else echo "INSPIRE_RTUNNEL_STATUS=not_running"; fi'
     )
-    cmd_lines.append(f'if [ ! -x "$_RT_BIN" ]; then echo {RTUNNEL_MISSING_MARKER}; fi')
+    cmd_lines.append(
+        f'if [ ! -f "$_RT_BIN" ] || [ ! -x "$_RT_BIN" ]; then echo {RTUNNEL_MISSING_MARKER}; fi'
+    )
     cmd_lines.append(
         f'if [ -f "$OPENSSH_INSTALL_FAILED_FILE" ]; then echo {OPENSSH_INSTALL_FAILED_MARKER}; fi'
     )
@@ -1210,7 +1284,7 @@ def _send_setup_command_via_terminal_ws(
 
 
 class RtunnelMissingInContainerError(RuntimeError):
-    """Raised when the global_public rtunnel executable is unavailable."""
+    """Raised when no executable rtunnel binary is available in the container."""
 
 
 class OpenSSHInternalInstallError(RuntimeError):
@@ -1332,11 +1406,10 @@ def _check_rtunnel_present_via_ws(
     """
     present_marker = "__INSPIRE_RTUNNEL_PRESENT__"
     absent_marker = "__INSPIRE_RTUNNEL_ABSENT__"
+    lookup = _build_rtunnel_lookup_shell(arch_var="_rt_arch", bin_var="_rt_bin")
     command = (
-        "_rt_arch=$(uname -m 2>/dev/null); "
-        'case "$_rt_arch" in arm64|aarch64) _rt_arch=arm64;; *) _rt_arch=amd64;; esac; '
-        f'_kit_rt="{INSPIRE_BOOTSTRAP_ROOT}/rtunnel/linux-${{_rt_arch}}/rtunnel"; '
-        f'([ -x /tmp/rtunnel ] || [ -x "$_kit_rt" ]) && echo {present_marker} '
+        f"{lookup}; "
+        f'[ -n "$_rt_bin" ] && [ -f "$_rt_bin" ] && [ -x "$_rt_bin" ] && echo {present_marker} '
         f"|| echo {absent_marker}"
     )
     return _probe_terminal_command_markers_via_ws(
@@ -2245,11 +2318,11 @@ def _setup_notebook_rtunnel_sync(
                     "OpenSSH install/correction failed. "
                     "This bootstrap path requires the SII internal Ubuntu apt mirror."
                 )
-            # Detect the "no rtunnel in image + no public network" case up
-            # front so the CLI can surface a structured repair hint instead
-            # of making the user sit through a 120s proxy-verify timeout.
-            # ``None`` (probe inconclusive) falls through to verify so a
-            # transient WS glitch doesn't get blamed on image prep.
+            # Detect a missing rtunnel binary up front so the CLI can surface a
+            # structured repair hint instead of making the user sit through a
+            # 120s proxy-verify timeout. ``None`` (probe inconclusive) falls
+            # through to verify so a transient WS glitch does not mask a working
+            # container.
             rtunnel_present = _check_rtunnel_present_via_ws(
                 context=context,
                 lab_frame=lab_frame,
@@ -2257,8 +2330,10 @@ def _setup_notebook_rtunnel_sync(
             _log.debug("rtunnel_present=%s", rtunnel_present)
             if rtunnel_present is False:
                 raise RtunnelMissingInContainerError(
-                    "rtunnel binary missing inside the notebook container, "
-                    "and bootstrap could not fetch one (no public network)."
+                    "No executable rtunnel binary found inside the notebook container "
+                    "(checked $INSPIRE_RTUNNEL_BIN, /inspire/hdd/global_public and "
+                    "/inspire/*/global_public bootstrap kits, /tmp/rtunnel, "
+                    "~/.local/bin/rtunnel, and PATH)."
                 )
             _capture_terminal_debug_artifact(page=page)
             return _verify_and_cache_rtunnel_proxy(
