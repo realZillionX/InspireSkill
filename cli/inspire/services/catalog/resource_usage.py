@@ -124,9 +124,9 @@ def resolve_group_ids(
 ) -> list[tuple[str, str]]:
     """Match a compute-group keyword the way the sibling commands do.
 
-    Substring, not exact: `--group GPUA` is one question about a hardware
-    generation, and answering it for only one of the three groups that carry
-    that hardware would be a different, quieter answer.
+    Substring, not exact: `--group <keyword>` matches every compute group whose
+    name carries that keyword, rather than silently narrowing to only one of
+    them.
     """
     groups = (
         groups_loader()

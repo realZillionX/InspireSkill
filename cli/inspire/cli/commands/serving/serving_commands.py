@@ -1892,7 +1892,7 @@ def create_serving(
     \b
     Examples:
         inspire serving create --name qwen-demo --model qwen-demo --workspace 分布式训练空间 \\
-          --project <project> --group GPU组-B --quota 1,18,200 \\
+          --project <project> --group <compute-group> --quota 1,18,200 \\
           --image <image> --command "python serve.py" --port 8000 --dry-run
         inspire serving metrics qwen-demo --workspace 分布式训练空间 --window 30m
     """

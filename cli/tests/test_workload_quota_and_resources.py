@@ -253,7 +253,7 @@ def test_quota_reports_the_点券_cost_and_keeps_free_apart_from_unpriced(
         prices_fn=lambda **_: [
             _make_price(qid="q-cpu", gpu=0, cpu=4, mem=16, points=0),
             _make_price(qid="q-gpua", gpu=8, cpu=160, mem=1800, gpu_type="GPUA", points=8),
-            _make_price(qid="q-GPUC", gpu=1, cpu=10, mem=100, gpu_type="GPUC", points=0.33),
+            _make_price(qid="q-gpuc", gpu=1, cpu=10, mem=100, gpu_type="GPUC", points=0.33),
             _make_price(qid="q-quiet", gpu=2, cpu=20, mem=200, gpu_type="GPUA"),
         ],
     )

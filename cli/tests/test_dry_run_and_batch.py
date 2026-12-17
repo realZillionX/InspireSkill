@@ -367,9 +367,9 @@ def test_job_create_rejects_a_node_that_is_both_specified_and_excluded(
             "--image",
             "registry.local/train:latest",
             "--exclude-node",
-            "gpu-node-03",
+            "gpu-node-01",
             "--specified-node",
-            "gpu-node-03",
+            "gpu-node-01",
             "--dry-run",
         ],
     )
@@ -535,7 +535,7 @@ def test_training_plan_exclude_nodes_reads_top_level_payload() -> None:
 def test_training_plan_specified_nodes_reads_top_level_payload() -> None:
     plan = job_submit.JobSubmissionPlan(
         create_kwargs={
-            "specified_nodes": ["gpu-node-03"],
+            "specified_nodes": ["gpu-node-01"],
             "framework_config": [{"specified_nodes": ["nested-node"]}],
         },
         wrapped_command="bash -c 'echo hi'",
@@ -554,7 +554,7 @@ def test_training_plan_specified_nodes_reads_top_level_payload() -> None:
         ),
     )
 
-    assert job_submit.training_plan_specified_nodes(plan) == ["gpu-node-03"]
+    assert job_submit.training_plan_specified_nodes(plan) == ["gpu-node-01"]
 
 
 def test_hpc_dry_run_human_scrubs_raw_ids(
@@ -753,8 +753,8 @@ def test_batch_matrix_dry_run_expands_json_without_submit(
                     "auto_fault_tolerance": False,
                     "fault_tolerance_max_retry": 0,
                     "enable_notification": True,
-                    "exclude_nodes": ["gpu-node-10{seed}"],
-                    "specified_nodes": ["gpu-node-20{seed}"],
+                    "exclude_nodes": ["gpu-node-1{seed}"],
+                    "specified_nodes": ["gpu-node-2{seed}"],
                     "shm_size": 96,
                 },
                 "matrix": {"seed": [1, 2]},

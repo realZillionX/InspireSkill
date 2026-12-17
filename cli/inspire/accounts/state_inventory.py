@@ -24,7 +24,7 @@ _HOME_FILES = frozenset(
     {
         "current",  # active account name
         "notebook-targets.json",  # notebook name -> handle cache
-        "notebook-gpu-models.json",  # per-notebook GPU probe result
+        "notebook-network.json",  # per-compute-group outbound connectivity probe result
         "update-status.json",  # last upstream version check
         "bridges.json",  # tunnel bridges when no account is active
     }

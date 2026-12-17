@@ -130,7 +130,7 @@ inspire uninstall               # 卸载 CLI 与已部署的 Skill 文档
 
 安装完成后，直接在 Claude Code、Codex、Cursor 等客户端中向 Agent 描述实验目标即可：
 
-> “帮我看看 `分布式训练空间` 哪个 GPUA 计算组现在有空闲 8 卡整节点，用当前项目的基底镜像提交一个 2 机 16 卡训练任务跑 `/inspire/hdd/project/.../train.sh`，盯一下调度事件和前 50 步 TensorBoard loss 是否正常下降。”
+> “帮我看看 `分布式训练空间` 哪个 GPU 计算组现在有空闲 8 卡整节点，用当前项目的基底镜像提交一个 2 机 16 卡训练任务跑 `/inspire/hdd/project/.../train.sh`，盯一下调度事件和前 50 步 TensorBoard loss 是否正常下降。”
 
 Agent 会按 `SKILL.md` 的标准执行闭环自动完成操作：查询实时计算组余量与匹配配额 → 校验启动参数并提交任务 → 聚合控制器与 Pod 级事件排查排队或拉取异常 → 直读日志与 TensorBoard 标量数据汇报收敛趋势。
 
@@ -140,14 +140,14 @@ Agent 会按 `SKILL.md` 的标准执行闭环自动完成操作：查询实时�
 
 ```bash
 # 1. 查看计算组保障余量、可抢占低优卡数与空闲 8 卡整节点数
-inspire resources availability --workspace 分布式训练空间 --group GPUA
+inspire resources availability --workspace 分布式训练空间 --group <keyword>
 
 # 2. 生成 OpenSSH 配置并直接通过本地终端或 VS Code Remote 连接 Notebook
 inspire notebook ssh-config dev-box >> ~/.ssh/config
 
 # 3. 提交挂载数据广场只读数据集的 GPU 训练任务
 inspire job create -n exp-sft --workspace 分布式训练空间 --project <project> \
-  --group GPU组-B -q 8,160,1600 --image <image> --nodes 2 \
+  --group <compute-group> -q 8,160,1600 --image <image> --nodes 2 \
   --dataset pixabay-81k:v0 -c "bash /inspire/hdd/project/.../run.sh"
 
 # 4. 巡检任务状态、聚合日志，并直接读取 TensorBoard 训练曲线
@@ -180,7 +180,7 @@ inspire tensorboard scalars exp-sft-tb --workspace 分布式训练空间 --tag t
 
 子命令：`create / batch / list / status / start / stop / delete / ssh / ssh-config / ssh-proxy / connection / exec / shell / scp / install-deps / proxy-url / quota / metrics / events / lifecycle / save-image / cancel-save-image`
 
-- **自适应远程通道**：非 `GPUB` / `GPUA` 节点完整支持 OpenSSH、`scp` 与 `ssh-config`（可直接接入 VS Code / Cursor Remote SSH）；`GPUB` / `GPUA` 部分节点自动切换为基于 `JupyterTerminal` 的 `exec` 与 `shell`，大文件可通过同项目联网 CPU Notebook 经 `/inspire/...` 共享盘中转。
+- **自适应远程通道**：支持公网出站的节点完整支持 OpenSSH、`scp` 与 `ssh-config`（可直接接入 VS Code / Cursor Remote SSH）；不支持直连 SSH 的节点自动切换为基于 `JupyterTerminal` 的 `exec` 与 `shell`，大文件可通过同项目联网 CPU Notebook 经 `/inspire/...` 共享盘中转。
 - **HTTP 服务代理**：容器内启动的 Web 应用（如 Gradio、FastAPI、调试面板）可通过 `notebook proxy-url <name> --port <port>` 获取外部访问地址。
 - **环境固化为镜像**：依赖配置完成后，运行 `notebook save-image` 即可将当前容器保存为平台自定义镜像（支持 `--dry-run` 预估可写层体积、`--flatten` 单层压平清理历史层冗余，以及 `cancel-save-image` 中途取消）。
 

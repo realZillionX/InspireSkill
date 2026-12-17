@@ -32,7 +32,7 @@ def _allow_ssh_policy(monkeypatch) -> None:  # noqa: ANN001
         lambda *_args, **_kwargs: NotebookTransportPolicy(
             notebook="demo-box",
             notebook_id="nb-public",
-            gpu_model="",
+            public_internet=True,
         ),
     )
 
@@ -349,7 +349,7 @@ def test_connection_refresh_uses_mutation_success_contract(monkeypatch) -> None:
         lambda *_args, **_kwargs: NotebookTransportPolicy(
             notebook="demo-box",
             notebook_id="nb-public",
-            gpu_model="",
+            public_internet=True,
         ),
     )
     monkeypatch.setattr(

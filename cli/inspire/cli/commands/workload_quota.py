@@ -163,7 +163,7 @@ def make_quota_command(workload: str) -> click.Command:
 
         Points/h is what the row costs in 点券 per instance-hour. Only GPUs are
         charged, so every CPU-only row is 0 and the same work is free in a CPU
-        workspace; per card the rate differs by model (the rate differs by hardware tier).
+        workspace; per card the rate differs by hardware tier.
         """
         try:
             effective_limit = resolve_collection_limit(limit=limit, show_all=show_all)

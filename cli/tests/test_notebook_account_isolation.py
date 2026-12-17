@@ -41,7 +41,7 @@ def cache_connection(account):
     tunnel.save_tunnel_config(config)
 
 
-def stub_platform(monkeypatch, gpu_model):
+def stub_platform(monkeypatch, public_internet):
     session = SimpleNamespace(account="bob")
     lookups = []
 
@@ -61,7 +61,7 @@ def stub_platform(monkeypatch, gpu_model):
     monkeypatch.setattr(transport, "require_web_session", require_session)
     monkeypatch.setattr(transport, "get_base_url", base_url)
     monkeypatch.setattr(transport, "_resolve_notebook_target", resolve)
-    monkeypatch.setattr(transport, "notebook_gpu_model", lambda **_kwargs: gpu_model)
+    monkeypatch.setattr(transport, "notebook_has_public_internet", lambda **_kwargs: public_internet)
     monkeypatch.setattr(tunnel, "is_tunnel_available", lambda **_kwargs: True)
     monkeypatch.setattr(
         "inspire.config.workspaces.resolve_workspace_query_scope",
@@ -71,15 +71,15 @@ def stub_platform(monkeypatch, gpu_model):
 
 
 @pytest.mark.parametrize("selector", ["root", "group", "leaf", "default"])
-@pytest.mark.parametrize("gpu_model", ["", "GPUA"])
+@pytest.mark.parametrize("public_internet", [True, False])
 def test_exec_uses_one_account_for_preflight_environment_and_execution(
-    monkeypatch, two_accounts, selector, gpu_model,
+    monkeypatch, two_accounts, selector, public_internet,
 ):
     if selector == "default":
         two_accounts.write_text("bob\n")
     saved_default = two_accounts.read_text()
     cache_connection("bob")
-    session, _ = stub_platform(monkeypatch, gpu_model)
+    session, _ = stub_platform(monkeypatch, public_internet)
     commands = []
 
     def run_ssh(_ctx, **kwargs):
@@ -117,7 +117,7 @@ def test_jupyter_shell_loads_the_target_accounts_environment(
         two_accounts.write_text("bob\n")
     saved_default = two_accounts.read_text()
     cache_connection("bob")
-    session, _ = stub_platform(monkeypatch, "GPUA")
+    session, _ = stub_platform(monkeypatch, False)
     calls = []
 
     def run_shell(**kwargs):
@@ -147,7 +147,7 @@ def test_cached_pick_is_consumed_before_live_lookup(monkeypatch, two_accounts):
         workspace_name="CPU资源空间", proxy_url="https://example.test/proxy/31337/",
     ))
     tunnel.save_tunnel_config(config)
-    _, lookups = stub_platform(monkeypatch, "")
+    _, lookups = stub_platform(monkeypatch, True)
 
     policy = transport.preflight_notebook_transport_policy(
         Context(), notebook="dev-box", workspace=None, account="bob", pick=2,

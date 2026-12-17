@@ -173,7 +173,7 @@ def _check_proxy_url(session: WebSession, url: str) -> str:
 @click.option(
     "--allow-restricted",
     is_flag=True,
-    help="Allow a proxy URL for a restricted GPUB/GPUA notebook.",
+    help="Allow a proxy URL for a restricted notebook without public outbound internet.",
 )
 @pass_context
 def notebook_proxy_url(
@@ -217,7 +217,7 @@ def notebook_proxy_url(
         _handle_error(
             ctx,
             "PolicyBlocked",
-            f"proxy-url is blocked on GPUB/GPUA notebooks: {scrub_raw_ids(notebook)}",
+            f"proxy-url is blocked on restricted notebooks: {scrub_raw_ids(notebook)}",
             EXIT_API_ERROR,
             hint=(
                 "Use JupyterTerminal for command execution. Do not expose container "

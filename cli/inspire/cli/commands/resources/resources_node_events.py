@@ -108,7 +108,7 @@ def node_events(
     \b
     Examples:
       inspire resources node-events gpu-node-01
-      inspire resources node-events gpu-node-01 hpc-node-03 --tail 50
+      inspire resources node-events gpu-node-01 cpu-node-02 --tail 50
       inspire resources node-events gpu-node-01 --type Warning
       inspire resources node-events gpu-node-01 --from kernel-monitor
       inspire --json resources node-events gpu-node-01

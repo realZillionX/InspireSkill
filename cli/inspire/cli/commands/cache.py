@@ -18,9 +18,9 @@ from inspire.cli.context import (
     pass_context,
 )
 from inspire.services.utils import json_formatter
-from inspire.cli.commands.notebook.gpu_model import (
-    clear_gpu_model_cache,
-    gpu_model_cache_status,
+from inspire.cli.commands.notebook.connectivity import (
+    clear_connectivity_cache,
+    connectivity_cache_status,
 )
 from inspire.cli.utils.errors import exit_with_error, require_confirmation
 from inspire.cli.utils.id_resolver import reject_id_at_boundary
@@ -41,10 +41,10 @@ from inspire.cli.utils.resource_index_refresh import (
 )
 from inspire.platform.web.session.models import WebSession
 
-# The probed notebook GPU models are not name mappings and do not live in the
-# index, but they are cache all the same: one more kind to show and to clear.
-GPU_MODEL_RESOURCE = "notebook-gpu"
-CACHE_RESOURCES: tuple[str, ...] = (*RESOURCE_TYPES, GPU_MODEL_RESOURCE)
+# The probed notebook connectivity answers are not name mappings and do not live
+# in the index, but they are cache all the same: one more kind to show and clear.
+CONNECTIVITY_RESOURCE = "notebook-network"
+CACHE_RESOURCES: tuple[str, ...] = (*RESOURCE_TYPES, CONNECTIVITY_RESOURCE)
 
 
 def _index_or_exit(ctx: Context, account: str | None = None) -> ResourceIndex:
@@ -241,14 +241,14 @@ def _status_payload(
             summary["failures"] = failures
         items.append(summary)
 
-    if not selected or GPU_MODEL_RESOURCE in selected:
-        gpu_count, gpu_observed_at = gpu_model_cache_status()
+    if not selected or CONNECTIVITY_RESOURCE in selected:
+        net_count, net_observed_at = connectivity_cache_status()
         items.append(
             {
-                "resource": GPU_MODEL_RESOURCE,
-                "cached_names": gpu_count,
-                "state": "ready" if gpu_count else "empty",
-                "updated": _age(gpu_observed_at, now=now),
+                "resource": CONNECTIVITY_RESOURCE,
+                "cached_names": net_count,
+                "state": "ready" if net_count else "empty",
+                "updated": _age(net_observed_at, now=now),
             }
         )
 
@@ -495,7 +495,7 @@ def cache_status(ctx: Context, resources: tuple[str, ...]) -> None:
     Examples:
         inspire cache status
         inspire cache status --resource notebook
-        inspire cache status --resource notebook-gpu --resource quota-notebook
+        inspire cache status --resource notebook-network --resource quota-notebook
     """
     try:
         base_url, subject_id = _active_cache_identity()
@@ -574,13 +574,13 @@ def cache_status(ctx: Context, resources: tuple[str, ...]) -> None:
 )
 @pass_context
 def clear_cache(ctx: Context, resources: tuple[str, ...], yes: bool) -> None:
-    """Clear managed name/GPU caches, all or one kind at a time.
+    """Clear managed name/connectivity caches, all or one kind at a time.
 
     \b
     Examples:
         inspire cache clear --yes
         inspire cache clear --resource notebook --yes
-        inspire cache clear --resource notebook-gpu --resource quota-notebook --yes
+        inspire cache clear --resource notebook-network --resource quota-notebook --yes
     """
     selected = tuple(dict.fromkeys(resource.lower() for resource in resources))
     scope_label = ", ".join(selected) if selected else "every managed cache"
@@ -592,7 +592,7 @@ def clear_cache(ctx: Context, resources: tuple[str, ...], yes: bool) -> None:
         hint="Pass --yes to confirm clearing the cache.",
     )
 
-    index_types = [resource for resource in selected if resource != GPU_MODEL_RESOURCE]
+    index_types = [resource for resource in selected if resource != CONNECTIVITY_RESOURCE]
     cleared: dict[str, int] = {}
     if index_types or not selected:
         try:
@@ -600,8 +600,8 @@ def clear_cache(ctx: Context, resources: tuple[str, ...], yes: bool) -> None:
         except (OSError, sqlite3.Error, ResourceIndexDatabaseError):
             _exit_cache_database_error(ctx)
             raise RuntimeError("unreachable")
-    if not selected or GPU_MODEL_RESOURCE in selected:
-        cleared["gpu_models"] = clear_gpu_model_cache()
+    if not selected or CONNECTIVITY_RESOURCE in selected:
+        cleared["notebook_network"] = clear_connectivity_cache()
 
     payload: dict[str, object] = {"status": "cleared", **cleared}
     if selected:
@@ -609,7 +609,7 @@ def clear_cache(ctx: Context, resources: tuple[str, ...], yes: bool) -> None:
     if ctx.json_output:
         click.echo(json_formatter.format_json(payload))
         return
-    labels = {"names": "names", "gpu_models": "GPU models"}
+    labels = {"names": "names", "notebook_network": "connectivity probes"}
     parts = [f"{count} {labels[key]}" for key, count in cleared.items()]
     click.echo(f"Cleared {scope_label}: " + ", ".join(parts) + ".")
 

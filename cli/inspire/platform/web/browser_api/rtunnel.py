@@ -93,7 +93,7 @@ def _build_rtunnel_lookup_shell(
       1. ``$INSPIRE_RTUNNEL_BIN`` (explicit container-side override)
       2. Canonical ``/inspire/hdd/global_public/inspire-skill-bootstrap/v1`` kit
       3. Any mounted storage tier's ``/inspire/*/global_public/inspire-skill-bootstrap/v1``
-         kit (supports ``sj-ssd3`` / ``sj-ssd`` and future pools)
+         kit (supports alternate pools such as ``sj-ssd3`` / ``sj-ssd``)
       4. ``/tmp/rtunnel``
       5. ``${HOME:-/root}/.local/bin/rtunnel``
       6. ``command -v rtunnel`` (image-bundled or shared project ``PATH`` binary)

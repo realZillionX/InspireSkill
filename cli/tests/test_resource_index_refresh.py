@@ -1113,11 +1113,11 @@ def test_cache_status_and_clear_never_expose_workspace_handle(
     assert resource["workspaces"] == 1
     assert "previous login identity" not in status.output
     assert str(resource["updated"]).endswith("s ago")
-    assert by_resource["notebook-gpu"]["state"] == "empty"
+    assert by_resource["notebook-network"]["state"] == "empty"
 
     cleared = runner.invoke(main, ["cache", "clear", "--yes"])
     assert cleared.exit_code == 0
-    assert cleared.output == "Cleared every managed cache: 1 names, 0 GPU models.\n"
+    assert cleared.output == "Cleared every managed cache: 1 names, 0 connectivity probes.\n"
     assert index.list_scope_status() == []
 
 
@@ -1219,17 +1219,17 @@ def test_cache_status_reports_one_kind_at_a_time(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(cache_commands, "_workspace_name_map", lambda: {})
 
     everything = cache_commands._status_payload(index)
-    assert [item["resource"] for item in everything["items"]] == ["job", "notebook-gpu"]
+    assert [item["resource"] for item in everything["items"]] == ["job", "notebook-network"]
 
     only_job = cache_commands._status_payload(index, resources=["job"])
     assert [item["resource"] for item in only_job["items"]] == ["job"]
     assert only_job["items"][0]["cached_names"] == 1
 
     # A kind nothing has cached yet still answers for itself.
-    uncached = cache_commands._status_payload(index, resources=["ray", "notebook-gpu"])
+    uncached = cache_commands._status_payload(index, resources=["ray", "notebook-network"])
     assert uncached["items"] == [
         {
-            "resource": "notebook-gpu",
+            "resource": "notebook-network",
             "cached_names": 0,
             "state": "empty",
             "updated": "never",
@@ -1269,7 +1269,7 @@ def test_cache_status_says_so_when_nothing_at_all_is_cached(
 
 def test_cache_clear_takes_one_kind_at_a_time(tmp_path, monkeypatch) -> None:
     """Dropping the notebook names must not cost the job names beside them."""
-    from inspire.cli.commands.notebook import gpu_model as gpu_model_module
+    from inspire.cli.commands.notebook import connectivity as connectivity_module
     from inspire.cli.main import main
 
     set_fake_home(monkeypatch, tmp_path)
@@ -1293,11 +1293,11 @@ def test_cache_clear_takes_one_kind_at_a_time(tmp_path, monkeypatch) -> None:
         [ResourceIdentity(resource_id="job-1", name="train")],
     )
     monkeypatch.setattr(
-        gpu_model_module.browser_api_module,
+        connectivity_module.browser_api_module,
         "run_command_capture_in_notebook",
-        lambda **_k: _GpuProbeResult(),
+        lambda **_k: _ConnectivityProbeResult(),
     )
-    gpu_model_module.notebook_gpu_model(notebook_id="nb-1", compute_group="训练区")
+    connectivity_module.notebook_has_public_internet(notebook_id="nb-1", compute_group="训练区")
 
     runner = CliRunner()
     cleared = runner.invoke(main, ["cache", "clear", "--resource", "notebook", "--yes"])
@@ -1306,21 +1306,21 @@ def test_cache_clear_takes_one_kind_at_a_time(tmp_path, monkeypatch) -> None:
     assert cleared.output == "Cleared notebook: 1 names.\n"
     assert index.lookup(_scope("notebook", "workspace-one"), "dev-box") == []
     assert len(index.lookup(_scope("job", "workspace-one"), "train")) == 1
-    assert gpu_model_module.gpu_model_cache_status()[0] == 1
+    assert connectivity_module.connectivity_cache_status()[0] == 1
 
     cleared = runner.invoke(
-        main, ["cache", "clear", "--resource", "notebook-gpu", "--yes"]
+        main, ["cache", "clear", "--resource", "notebook-network", "--yes"]
     )
 
     assert cleared.exit_code == 0
-    assert cleared.output == "Cleared notebook-gpu: 1 GPU models.\n"
-    assert gpu_model_module.gpu_model_cache_status()[0] == 0
+    assert cleared.output == "Cleared notebook-network: 1 connectivity probes.\n"
+    assert connectivity_module.connectivity_cache_status()[0] == 0
     assert len(index.lookup(_scope("job", "workspace-one"), "train")) == 1
 
 
-class _GpuProbeResult:
+class _ConnectivityProbeResult:
     returncode = 0
-    output = "NVIDIA GPUA\n"
+    output = "PUBLIC www.baidu.com 443 fail\n"
     completed = True
 
 
@@ -1361,7 +1361,7 @@ def test_cache_status_reports_name_only_refresh_failures(
                 ],
             },
             {
-                "resource": "notebook-gpu",
+                "resource": "notebook-network",
                 "cached_names": 0,
                 "state": "empty",
                 "updated": "never",

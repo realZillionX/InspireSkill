@@ -279,14 +279,14 @@ def create_notebook_cmd(
     \b
     Examples:
         inspire notebook create --workspace 分布式训练空间 --project <project> \\
-          --image <image> --group GPU组-B -q 1,20,200
+          --image <image> --group <compute-group> -q 1,20,200
         inspire notebook create --workspace CPU资源空间 --project <project> \\
           --image <image> --group CPU资源-2 -q 0,4,32 --shm-size 64
         inspire notebook create --workspace 分布式训练空间 --project <project> \\
-          --image <image> --group GPU组-B -q 1,20,200 \\
+          --image <image> --group <compute-group> -q 1,20,200 \\
           --post-start-script scripts/notebook_setup.sh
         inspire notebook create --workspace 分布式训练空间 --project <project> \\
-          --image <image> --group GPU组-B -q 1,20,200 \\
+          --image <image> --group <compute-group> -q 1,20,200 \\
           --node gpu-node-01
         inspire notebook create --workspace CPU资源空间 --project <project> \\
           --image <image> --group CPU资源-2 -q 0,4,32 \\

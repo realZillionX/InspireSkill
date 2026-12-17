@@ -29,7 +29,7 @@ def test_shell_uses_jupyter_when_policy_blocks_ssh(monkeypatch) -> None:  # noqa
             or NotebookTransportPolicy(
                 notebook="gpu-box",
                 notebook_id="nb-123",
-                gpu_model="GPUA",
+                public_internet=False,
                 session=object(),
             )
         ),
@@ -85,7 +85,7 @@ def test_shell_check_uses_jupyter_probe_when_policy_blocks_ssh(monkeypatch) -> N
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
         ),
         raising=False,
     )
@@ -121,7 +121,7 @@ def test_shell_check_json_is_compact(monkeypatch) -> None:  # noqa: ANN001
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
         ),
         raising=False,
     )
@@ -162,7 +162,7 @@ def test_shell_check_uses_ssh_noninteractive_transport(monkeypatch) -> None:  # 
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="cpu-box",
             notebook_id="nb-123",
-            gpu_model="",
+            public_internet=True,
         ),
         raising=False,
     )

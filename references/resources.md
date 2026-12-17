@@ -77,7 +77,7 @@ Manage the cache with `inspire cache status | refresh | clear`:
   - Platform catalogs: `workspace`, `project`, `compute-group`, `image`, `model`
   - Workloads: `notebook`, `job`, `hpc`, `ray`, `serving`, `tensorboard`
   - Quotas: `quota-notebook`, `quota-job`, `quota-hpc`, `quota-ray`, `quota-serving`
-  - Notebook GPU probes: `notebook-gpu` (supports `status` and `clear` only; populated on demand per Compute Group)
+  - Notebook connectivity probes: `notebook-network` (supports `status` and `clear` only; populated on demand per Compute Group)
 - **TTL:** 1 day for workload names and workspace/project/compute-group/model catalogs; 7 days for `image` and `quota-*`.
 - **On-demand population:** Normal commands populate cache scopes on demand and immediately update or tombstone entries when creating or deleting resources via the CLI, without triggering background full-account scans.
 - **`inspire cache refresh` requires an explicit target** (`--resource`, `--workspace`, or `--name`). Run it only when upstream catalogs changed outside the CLI (e.g., an administrator modified Compute Groups or you deleted an image in the web console). Workload history scans cap at 5,000 rows.

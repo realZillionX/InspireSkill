@@ -590,10 +590,11 @@ def list_node_specs(
     and sending the group without the workspace answers ``AccessForbidden``.
 
     The platform returns one row per (shape x supported job type) and repeats
-    shapes that differ only in fractions of a GiB, so 68 raw rows collapse to 6
-    real shapes. Rows are folded here, and the fold is by shape, never by node:
-    a multi-node group publishes distinct shapes, so a count of these rows would be a
-    fabricated node count. Largest shape first, because the question this
+    shapes that differ only in fractions of a GiB, so dozens of raw rows can
+    collapse to a handful of real shapes. Rows are folded here, and the fold is
+    by shape, never by node: a large multi-node group still publishes only its
+    distinct shapes, so a count of these rows would be a fabricated node count.
+    Largest shape first, because the question this
     answers is whether a requested ``gpu,cpu,mem`` triple fits on any one node.
     """
     if session is None:
@@ -799,7 +800,7 @@ def _compute_node_summary(nodes: list[dict]) -> dict[str, int]:
             continue
         total_nodes += 1
         # `used` may itself exceed physical capacity under logical overcommit
-        # (16 has been observed on an 8-GPU GPUB node), so it is only a node-
+        # (for example, 16 on an 8-GPU node), so it is only a node-
         # presence signal and must never define the per-node hardware shape.
         gpu_per_node = max(gpu_per_node, gpu_total)
 

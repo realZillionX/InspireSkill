@@ -140,7 +140,7 @@ def bridge_ssh(
 
     SSH-capable notebooks use cached SSH, so a freshly created one needs
     `inspire notebook connection refresh <name> --workspace <workspace>` once.
-    Restricted GPUB/GPUA notebooks open a JupyterTerminal-backed shell and need
+    Restricted notebooks open a JupyterTerminal-backed shell and need
     no setup; leave that one with `exit`, or press Ctrl+] to drop the session.
 
     \b

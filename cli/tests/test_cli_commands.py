@@ -369,7 +369,7 @@ def test_job_create_rejects_specified_nodes_when_workspace_disables_them(
             "--image",
             "registry.local/train:latest",
             "--specified-node",
-            "gpu-node-03",
+            "gpu-node-01",
         ],
     )
 

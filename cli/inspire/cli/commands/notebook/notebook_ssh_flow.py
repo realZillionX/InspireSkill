@@ -54,9 +54,7 @@ from .target_resolver import (
     resolve_cached_notebook_target,
 )
 from .transport import (
-    gpu_model_supports_ssh,
-    require_notebook_gpu_model,
-    restricted_gpu_label,
+    require_notebook_connectivity,
 )
 
 logger = logging.getLogger(__name__)
@@ -845,29 +843,29 @@ def run_notebook_ssh(
         return
 
     # Last gate before the tunnel is built: callers that skip the preflight
-    # (`notebook ssh` without --workspace) must not reach an GPUB/GPUA
+    # (`notebook ssh` without --workspace) must not reach an offline/restricted
     # notebook, and no bridge may be cached for one. The preflight's probe is
     # remembered per compute group, so this repeats no remote work when it ran.
-    gpu_model = require_notebook_gpu_model(
+    has_public_internet = require_notebook_connectivity(
         ctx,
         notebook=notebook_display_name,
         notebook_id=notebook_id,
         compute_group=_notebook_compute_group(notebook_detail),
         session=session,
     )
-    if not gpu_model_supports_ssh(gpu_model):
+    if not has_public_internet:
         _handle_error(
             ctx,
             "PolicyBlocked",
             (
-                "SSH/rtunnel access is blocked on GPUB/GPUA notebooks: "
-                f"{scrub_raw_ids(notebook_display_name)} runs "
-                f"{restricted_gpu_label(gpu_model)}"
+                "SSH/rtunnel access is blocked on restricted notebooks without "
+                f"public outbound internet: {scrub_raw_ids(notebook_display_name)}"
             ),
             EXIT_CONFIG_ERROR,
             hint=(
                 "Use `inspire notebook exec` or `inspire notebook shell`; "
-                "restricted notebooks use JupyterTerminal instead of SSH/rtunnel."
+                "restricted notebooks without public outbound internet use "
+                "JupyterTerminal instead of SSH/rtunnel."
             ),
         )
         return

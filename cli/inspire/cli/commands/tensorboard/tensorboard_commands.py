@@ -431,8 +431,8 @@ def create_tensorboard_cmd(
 
     \b
     Examples:
-        inspire tensorboard create -n glm-sft --workspace 分布式训练空间 --project 前沿课题探索 --group 训练区-GPU组-A --summary-path /inspire/hdd/project/<project>/<user>/runs/glm-sft
-        inspire tensorboard create -n glm-sft --workspace 分布式训练空间 --project 前沿课题探索 --group 训练区-GPU组-A --summary-path /inspire/hdd/project/<project>/<user>/runs/glm-sft --job glm-sft-run3 --auto-stop-hours 6
+        inspire tensorboard create -n glm-sft --workspace 分布式训练空间 --project <project> --group <compute-group> --summary-path /inspire/hdd/project/<project>/<user>/runs/glm-sft
+        inspire tensorboard create -n glm-sft --workspace 分布式训练空间 --project <project> --group <compute-group> --summary-path /inspire/hdd/project/<project>/<user>/runs/glm-sft --job glm-sft-run3 --auto-stop-hours 6
     """
     validate_create_name(ctx, name, "tensorboard")
     name = reject_tensorboard_id(ctx, name)

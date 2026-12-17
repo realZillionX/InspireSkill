@@ -30,12 +30,12 @@ def resources() -> None:
 
     \b
     Examples:
-        inspire job quota --workspace 分布式训练空间 --group GPUA
+        inspire job quota --workspace 分布式训练空间 --group <keyword>
         inspire resources availability --workspace 分布式训练空间 --include-cpu
-        inspire resources availability --workspace 分布式训练空间 --group GPUA
+        inspire resources availability --workspace 分布式训练空间 --group <keyword>
         inspire resources policy --workspace 分布式训练空间
         inspire resources usage --workspace 分布式训练空间 --project <project>
-        inspire resources node-events gpu-node-01 --type Warning
+        inspire resources node-events <node-name> --type Warning
     """
     pass
 

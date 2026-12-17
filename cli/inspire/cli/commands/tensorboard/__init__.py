@@ -36,7 +36,7 @@ def tensorboard() -> None:
 
     \b
     Examples:
-        inspire tensorboard create -n glm-sft --workspace 分布式训练空间 --project 前沿课题探索 --group 训练区-GPU组-A --summary-path /inspire/hdd/project/<project>/<user>/runs/glm-sft
+        inspire tensorboard create -n glm-sft --workspace 分布式训练空间 --project <project> --group <compute-group> --summary-path /inspire/hdd/project/<project>/<user>/runs/glm-sft
         inspire tensorboard tags glm-sft --workspace 分布式训练空间
         inspire tensorboard scalars glm-sft --workspace 分布式训练空间 --tag train/loss --points 20
         inspire tensorboard stop glm-sft --workspace 分布式训练空间

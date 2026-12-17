@@ -100,7 +100,8 @@ def notebook_ssh(
 
     Use `inspire notebook ssh <notebook>` for an interactive shell, or
     `inspire notebook ssh <notebook> -- <command>` for a one-shot command.
-    GPUB/GPUA notebooks use `inspire notebook shell` instead.
+    Restricted notebooks without public outbound internet use
+    `inspire notebook shell` instead.
     Cached connection management is available through `inspire notebook connection`.
     """
     notebook = reject_id_at_boundary(

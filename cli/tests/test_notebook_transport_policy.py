@@ -11,33 +11,15 @@ from inspire.cli.context import EXIT_TIMEOUT
 from inspire.cli.main import main as cli_main
 
 
-@pytest.mark.parametrize(
-    ("gpu_model", "expected"),
-    [
-        ("GPUA", False),
-        ("GPUB", False),
-        ("NVIDIA GPUB 80GB VRAM", False),
-        ("gpua", False),
-        ("GPUC", True),
-        ("GPUD", True),
-        # No GPU on the machine, and a machine that never answered.
-        ("", True),
-        (None, True),
-    ],
-)
-def test_gpu_model_supports_ssh(gpu_model: str | None, expected: bool) -> None:
-    assert transport_module.gpu_model_supports_ssh(gpu_model) is expected
-
-
 def _patch_preflight(
     monkeypatch,  # noqa: ANN001
     *,
-    gpu_model: str | None,
+    public_internet: bool | None,
     session: object,
     compute_group: str = "训练区-GPU组-A",
     status: str = "RUNNING",
 ) -> tuple[list[dict], list[dict], list[dict]]:
-    """Stub name resolution, the GPU probe and detail; return their calls."""
+    """Stub name resolution, the connectivity probe and detail; return their calls."""
     monkeypatch.setattr(transport_module, "resolve_cached_notebook_target", lambda *_a, **_k: None)
     resolved: list[dict] = []
     probes: list[dict] = []
@@ -52,14 +34,14 @@ def _patch_preflight(
 
     def fake_probe(**kwargs):  # noqa: ANN202
         probes.append(kwargs)
-        return gpu_model
+        return public_internet
 
     def fake_detail(**kwargs):  # noqa: ANN202
         details.append(kwargs)
         return {"status": status, "compute_group_name": compute_group}
 
     monkeypatch.setattr(transport_module, "_resolve_notebook_target", fake_resolve)
-    monkeypatch.setattr(transport_module, "notebook_gpu_model", fake_probe)
+    monkeypatch.setattr(transport_module, "notebook_has_public_internet", fake_probe)
     monkeypatch.setattr(
         transport_module.browser_api_module,
         "get_notebook_detail",
@@ -68,11 +50,11 @@ def _patch_preflight(
     return resolved, probes, details
 
 
-def test_preflight_blocks_ssh_when_the_machine_reports_gpua(monkeypatch) -> None:  # noqa: ANN001
+def test_preflight_blocks_ssh_when_the_group_is_offline(monkeypatch) -> None:  # noqa: ANN001
     session = SimpleNamespace(account="secondary")
     _resolved, probes, details = _patch_preflight(
         monkeypatch,
-        gpu_model="GPUA",
+        public_internet=False,
         session=session,
     )
 
@@ -83,7 +65,7 @@ def test_preflight_blocks_ssh_when_the_machine_reports_gpua(monkeypatch) -> None
         account="secondary",
     )
 
-    assert policy.gpu_model == "GPUA"
+    assert policy.public_internet is False
     assert policy.allow_ssh is False
     assert policy.allow_proxy_url is False
     assert policy.exec_transport == "jupyter"
@@ -100,11 +82,11 @@ def test_preflight_blocks_ssh_when_the_machine_reports_gpua(monkeypatch) -> None
     assert [call["require_live"] for call in _resolved] == [False, True]
 
 
-def test_preflight_allows_ssh_when_the_machine_has_no_gpu(monkeypatch) -> None:  # noqa: ANN001
+def test_preflight_allows_ssh_when_the_group_has_outbound_access(monkeypatch) -> None:  # noqa: ANN001
     session = SimpleNamespace(account="secondary")
     resolved, _probes, _details = _patch_preflight(
         monkeypatch,
-        gpu_model="",
+        public_internet=True,
         session=session,
         compute_group="CPU资源-2",
     )
@@ -127,14 +109,14 @@ def test_preflight_reads_the_group_from_detail_when_resolution_omits_it(monkeypa
     session = SimpleNamespace(account="primary")
     _resolved, probes, details = _patch_preflight(
         monkeypatch,
-        gpu_model="GPUB",
+        public_internet=False,
         session=session,
         compute_group="",
     )
     monkeypatch.setattr(
         transport_module.browser_api_module,
         "get_notebook_detail",
-        lambda **kwargs: details.append(kwargs) or {"compute_group_name": "GPUB开发区"},
+        lambda **kwargs: details.append(kwargs) or {"compute_group_name": "开发区-GPU组-B"},
     )
 
     policy = transport_module.preflight_notebook_transport_policy(
@@ -145,13 +127,13 @@ def test_preflight_reads_the_group_from_detail_when_resolution_omits_it(monkeypa
 
     assert policy.allow_ssh is False
     assert details == [{"notebook_id": "nb-123", "session": session}]
-    assert probes[0]["compute_group"] == "GPUB开发区"
+    assert probes[0]["compute_group"] == "开发区-GPU组-B"
 
 
 def test_preflight_stops_when_the_notebook_is_not_running(monkeypatch, capsys) -> None:  # noqa: ANN001
     """A silent machine is almost always a stopped one; say so and stop."""
     session = SimpleNamespace(account="primary")
-    _patch_preflight(monkeypatch, gpu_model=None, session=session, status="STOPPED")
+    _patch_preflight(monkeypatch, public_internet=None, session=session, status="STOPPED")
 
     with pytest.raises(SystemExit) as exc:
         transport_module.preflight_notebook_transport_policy(
@@ -168,7 +150,7 @@ def test_preflight_stops_when_the_notebook_is_not_running(monkeypatch, capsys) -
 
 def test_preflight_stops_when_a_running_notebook_stays_silent(monkeypatch, capsys) -> None:  # noqa: ANN001
     session = SimpleNamespace(account="primary")
-    _patch_preflight(monkeypatch, gpu_model=None, session=session, status="RUNNING")
+    _patch_preflight(monkeypatch, public_internet=None, session=session, status="RUNNING")
 
     with pytest.raises(SystemExit) as exc:
         transport_module.preflight_notebook_transport_policy(
@@ -198,16 +180,16 @@ def test_preflight_replaces_stale_cached_notebook_before_jupyter(
         require_live = bool(kwargs["require_live"])
         resolved.append(require_live)
         if require_live:
-            return "nb-current", "ws-123", "训练区-GPUB"
-        return "nb-obsolete", "ws-123", "训练区-GPUB"
+            return "nb-current", "ws-123", "训练区-GPU组-A"
+        return "nb-obsolete", "ws-123", "训练区-GPU组-A"
 
     def fake_probe(**kwargs):  # noqa: ANN202
         notebook_id = str(kwargs["notebook_id"])
         probes.append(notebook_id)
-        return "GPUB" if notebook_id == "nb-current" else None
+        return False if notebook_id == "nb-current" else None
 
     monkeypatch.setattr(transport_module, "_resolve_notebook_target", fake_resolve)
-    monkeypatch.setattr(transport_module, "notebook_gpu_model", fake_probe)
+    monkeypatch.setattr(transport_module, "notebook_has_public_internet", fake_probe)
 
     policy = transport_module.preflight_notebook_transport_policy(
         SimpleNamespace(json_output=False),
@@ -227,7 +209,7 @@ def test_preflight_ignore_target_cache_starts_with_live_notebook_identity(
     session = SimpleNamespace(account="primary")
     resolved, _probes, _details = _patch_preflight(
         monkeypatch,
-        gpu_model="GPUB",
+        public_internet=False,
         session=session,
     )
 
@@ -273,11 +255,11 @@ def test_jupyter_exec_missing_completion_marker_has_actionable_hint(
     assert "manual cache refresh should not be needed" in errors
 
 
-def test_policy_blocks_ssh_for_restricted_gpu() -> None:
+def test_policy_blocks_ssh_for_offline_notebook() -> None:
     policy = transport_module.NotebookTransportPolicy(
         notebook="gpu-box",
         notebook_id="nb-123",
-        gpu_model="GPUA",
+        public_internet=False,
     )
 
     assert policy.allow_ssh is False
@@ -285,11 +267,11 @@ def test_policy_blocks_ssh_for_restricted_gpu() -> None:
     assert "JupyterTerminal" in policy.block_hint
 
 
-def test_policy_allows_ssh_for_unrestricted_gpu() -> None:
+def test_policy_allows_ssh_for_online_notebook() -> None:
     policy = transport_module.NotebookTransportPolicy(
         notebook="dev-box",
         notebook_id="nb-456",
-        gpu_model="GPUC",
+        public_internet=True,
     )
 
     assert policy.allow_ssh is True
@@ -305,7 +287,7 @@ def test_ssh_command_blocks_restricted_notebook_before_bootstrap(monkeypatch) ->
         lambda *_a, **_k: transport_module.NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
         ),
     )
     called = {"run": False}
@@ -322,8 +304,8 @@ def test_ssh_command_blocks_restricted_notebook_before_bootstrap(monkeypatch) ->
 
     assert result.exit_code != 0
     assert called["run"] is False
-    assert "blocked on GPUB/GPUA notebooks" in result.output
-    assert "runs on GPUA GPUs" in result.output
+    assert "blocked on restricted notebooks" in result.output
+    assert "gpu-box" in result.output
 
 
 def test_notebook_scp_rejects_restricted_notebook_with_cp_hint(monkeypatch, tmp_path) -> None:  # noqa: ANN001
@@ -337,7 +319,7 @@ def test_notebook_scp_rejects_restricted_notebook_with_cp_hint(monkeypatch, tmp_
         lambda *_a, **_k: transport_module.NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
         ),
     )
 

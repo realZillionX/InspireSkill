@@ -136,8 +136,9 @@ class MemberUsage:
 class NodeSpec:
     """One distinct per-node hardware shape a compute group can schedule onto.
 
-    This is a **spec catalog, not a node inventory** — a multi-node group
-    reports distinct shapes — so nothing here may be read as a node count.
+    This is a **spec catalog, not a node inventory** — a multi-node group only
+    reports its distinct hardware shapes — so nothing here may be read as a node
+    count.
     """
 
     node_type: str

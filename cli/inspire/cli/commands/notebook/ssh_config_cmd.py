@@ -241,7 +241,8 @@ def ssh_config_cmd(
     """Print OpenSSH config for an SSH-capable notebook.
 
     Use this Host entry for ssh, scp, VS Code Remote SSH, or external rsync
-    against /inspire/... shared paths. For GPUB/GPUA notebooks, use an
+    against /inspire/... shared paths. For restricted notebooks without public
+    outbound internet, use an
     SSH-capable notebook's config entry and keep the same /inspire/... path.
     """
     notebook = reject_id_at_boundary(

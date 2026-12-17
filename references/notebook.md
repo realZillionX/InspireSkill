@@ -31,13 +31,13 @@ Optional creation controls:
 
 ## 3. Transport & Remote Execution (`exec` / `shell` / `ssh`)
 
-Transport is determined automatically from the machine's actual GPU model:
-- **Restricted Notebooks (`GPUB` / `GPUA`):** Do not support SSH or `rtunnel`. Commands run over `JupyterTerminal`.
-- **Standard Notebooks (all other GPUs and CPU nodes):** Use SSH over `rtunnel`.
+Transport is determined automatically by probing outbound internet connectivity for the Notebook's Compute Group:
+- **Restricted Notebooks (no public outbound internet):** Do not support SSH or `rtunnel`. Commands run over `JupyterTerminal`.
+- **Standard Notebooks (public outbound internet reachable):** Use SSH over `rtunnel`.
 
-The CLI probes `nvidia-smi` over `JupyterTerminal` once per `(account, base_url, compute_group)` and caches the detected GPU model in `~/.inspire/notebook-gpu-models.json` (clearable per account with `inspire cache clear --resource notebook-gpu`). The Notebook must be `RUNNING` before calling `ssh`, `exec`, `shell`, or `scp`.
+The CLI runs a lightweight outbound TCP connectivity probe over `JupyterTerminal` once per `(account, base_url, compute_group)` and caches the result in `~/.inspire/notebook-network.json` (clearable per account with `inspire cache clear --resource notebook-network`). The Notebook must be `RUNNING` before calling `ssh`, `exec`, `shell`, or `scp`.
 
-| Command | Purpose | Restricted Notebook (`GPUB`/`GPUA`) Behavior |
+| Command | Purpose | Restricted Notebook Behavior |
 | --- | --- | --- |
 | `exec` | Run a one-off non-interactive command | Uses `JupyterTerminal` (ephemeral terminal per call); rejects `--stdin`, `--bash-stdin`, local pipes, and `< file` redirection |
 | `shell` | Interactive TTY shell (`exit` to quit, `Ctrl+]` to force-disconnect; `--check` verifies connectivity) | Uses `JupyterTerminal` |
@@ -63,7 +63,7 @@ The CLI probes `nvidia-smi` over `JupyterTerminal` once per `(account, base_url,
 ### Account Isolation & SSH Connection Cache
 
 - Every `notebook` command accepts `--account <alias>` to operate on another account without changing the saved default account. Connection caches and remembered targets (`notebook connection list|status|refresh|forget|prune` and `notebook connection target list|forget`) are strictly isolated per account.
-- **Newly created SSH-capable Notebooks** do not have a cached SSH bridge yet: run `inspire notebook connection refresh <name> --workspace <workspace>` once before calling `exec`, `shell`, or `scp` (or run `ssh` / `ssh-config`, which bootstrap the bridge automatically). Restricted `GPUB`/`GPUA` Notebooks skip this step and use `JupyterTerminal` directly.
+- **Newly created SSH-capable Notebooks** do not have a cached SSH bridge yet: run `inspire notebook connection refresh <name> --workspace <workspace>` once before calling `exec`, `shell`, or `scp` (or run `ssh` / `ssh-config`, which bootstrap the bridge automatically). Restricted Notebooks skip this step and use `JupyterTerminal` directly.
 - **Container-side `rtunnel` lookup:** During SSH bootstrap, the container resolves an executable `rtunnel` in order: `$INSPIRE_RTUNNEL_BIN` (inherited by new Jupyter terminals via image `ENV` or `~/.bashrc`), `/inspire/hdd/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel`, any mounted `/inspire/*/global_public/inspire-skill-bootstrap/v1/rtunnel/linux-<arch>/rtunnel` (for alternate storage pools such as `sj-ssd3`), `/tmp/rtunnel`, `~/.local/bin/rtunnel`, and `PATH`.
 - `ssh-config` includes the account alias in the default SSH `Host` name (overridable with `--host`) and pins `--account` inside the generated `ProxyCommand` so VS Code Remote SSH and native `ssh` / `rsync` always use the right account.
 
@@ -71,7 +71,7 @@ The CLI probes `nvidia-smi` over `JupyterTerminal` once per `(account, base_url,
 
 Prefer Git (`git push` locally, `git pull` remotely) for source code. Use `notebook scp` for small untracked files, configs, and artifacts.
 
-### Relaying Files to Restricted (`GPUB`/`GPUA`) Notebooks
+### Relaying Files to Restricted Notebooks
 
 Because restricted Notebooks do not support SSH/SCP, relay files through shared storage (`/inspire/...`) using any SSH-capable Notebook (such as a CPU Notebook) in the same account and project:
 

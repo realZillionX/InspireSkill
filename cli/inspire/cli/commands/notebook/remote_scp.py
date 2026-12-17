@@ -107,7 +107,8 @@ def bridge_scp(
 
     Requires `inspire notebook connection refresh <notebook> --workspace <workspace>`
     first. NAME is the notebook name. This command is SSH/SCP-only, so it
-    is unavailable on GPUB/GPUA notebooks. For those, keep the same
+    is unavailable on restricted notebooks without public outbound internet. For
+    those, keep the same
     /inspire/... shared path and run the transfer against an SSH-capable
     notebook instead.
     By default, uploads SOURCE (local) to DESTINATION (remote).

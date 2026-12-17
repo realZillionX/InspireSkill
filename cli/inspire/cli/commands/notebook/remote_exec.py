@@ -593,9 +593,10 @@ def exec_command(
 
     An SSH-capable notebook needs its connection cached first — run `inspire
     notebook connection refresh <name> --workspace <workspace>` once after
-    creating it. Restricted GPUB/GPUA notebooks need no setup: they run through
-    JupyterTerminal, where exec rejects --stdin and local piped/file input.
-    Stage input under /inspire/... and read it from the remote command instead.
+    creating it. Restricted notebooks without public outbound internet need no
+    setup: they run through JupyterTerminal, where exec rejects --stdin and
+    local piped/file input. Stage input under /inspire/... and read it from the
+    remote command instead.
 
     \b
     Examples:
@@ -665,7 +666,7 @@ def exec_command(
                     "JupyterTerminal exec does not support local stdin passthrough.",
                     EXIT_VALIDATION_ERROR,
                     hint=(
-                        "Restricted GPUB/GPUA notebooks reject --stdin and local piped/file "
+                        "Restricted notebooks reject --stdin and local piped/file "
                         "input. Put the input on /inspire/... and read it from the remote "
                         "command, or use notebook shell for an interactive TTY session."
                     ),

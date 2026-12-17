@@ -24,7 +24,8 @@ the other modes.
 `--group` narrows to the unit a workload is actually submitted to, by passing
 `logic_compute_group_id` to the same Action. `job.GetLcgUsedComputeResourceJobs`
 looks like the purpose-built answer for this and is not worth the second
-source: measured against one group, the two agree exactly — same task ids and total GPUs held — and the task dimension additionally carries the user,
+source: measured against one group, the two agree exactly on task ids and
+total GPUs held — and the task dimension additionally carries the user,
 the project and the GPU-busy rate, which that Action omits. Its only extra rows
 are TensorBoards, which hold no GPU at all.
 """
@@ -223,8 +224,8 @@ def usage_resources(
     `--group` narrows to one compute group, which is the unit a workload is
     submitted to and therefore the unit the wait-or-ask decision is made in: a
     workspace can look busy while the group you would submit to is not, and the
-    other way round. The keyword is a substring, so `--group GPUA` covers every
-    group carrying that hardware.
+    other way round. The keyword is a substring, so `--group <keyword>` covers
+    every matching compute group.
 
     The default is a Project → User attribution table: it answers who is
     consuming a project's quota. Use `--details` for the task rows underneath
@@ -241,7 +242,7 @@ def usage_resources(
     \b
     Examples:
         inspire resources usage --workspace 分布式训练空间
-        inspire resources usage --workspace 分布式训练空间 --group GPU组-A
+        inspire resources usage --workspace 分布式训练空间 --group <compute-group>
         inspire resources usage --workspace 分布式训练空间 --details -n 5
         inspire resources usage --workspace CPU资源空间 --mine
     """

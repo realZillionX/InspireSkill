@@ -58,7 +58,7 @@ WORKSPACE_RESOURCE_TYPES = tuple(
 
 # A refresh reads whole scopes, not screens of them, so it pages at the bulk
 # size rather than the UI's. At 100 a workspace holding ~1000 of the user's
-# jobs costs 14 round trips. Some Actions clamp this request below the value
+# jobs costs 10 round trips. Some Actions clamp this request below the value
 # sent, so completion is decided from the returned total rather than by
 # comparing a response page with this requested size.
 REFRESH_PAGE_SIZE = 1000

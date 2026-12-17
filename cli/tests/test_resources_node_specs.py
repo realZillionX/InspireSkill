@@ -75,11 +75,11 @@ def test_node_specs_fold_job_type_and_fractional_memory_duplicates(
 ) -> None:
     """The platform emits one row per (shape x job type) and per memory decimal."""
     rows = [
-        _spec_row(cpu=183, memory=1888.17, job_type="distributed_training"),
-        _spec_row(cpu=183, memory=1888.26, job_type="distributed_training"),
-        _spec_row(cpu=183, memory=1888.17, job_type="interactive_modeling"),
-        _spec_row(cpu=183, memory=1888.26, job_type="interactive_modeling"),
-        _spec_row(cpu=119, memory=1888.20, job_type="distributed_training"),
+        _spec_row(cpu=128, memory=1024.17, job_type="distributed_training"),
+        _spec_row(cpu=128, memory=1024.26, job_type="distributed_training"),
+        _spec_row(cpu=128, memory=1024.17, job_type="interactive_modeling"),
+        _spec_row(cpu=128, memory=1024.26, job_type="interactive_modeling"),
+        _spec_row(cpu=64, memory=1024.20, job_type="distributed_training"),
     ]
     monkeypatch.setattr(
         api,
@@ -94,19 +94,19 @@ def test_node_specs_fold_job_type_and_fractional_memory_duplicates(
         node_type="gpu",
         gpu_type="GPUA",
         gpu_count=8,
-        cpu_count=183.0,
-        memory_gib=1888.0,
+        cpu_count=128.0,
+        memory_gib=1024.0,
         job_types=("distributed_training", "interactive_modeling"),
     )
-    assert specs[1].cpu_count == 119.0
-    assert specs[0].label == "GPUx8 128C 1024G"
+    assert specs[1].cpu_count == 64.0
+    assert specs[0].label == "GPUAx8 128C 1024G"
 
 
 def test_node_specs_sort_largest_shape_first(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [
-        _spec_row(cpu=183, memory=1888.0, gpu=0),
-        _spec_row(cpu=183, memory=1888.0, gpu=7),
-        _spec_row(cpu=183, memory=1888.0, gpu=8),
+        _spec_row(cpu=128, memory=1024.0, gpu=0),
+        _spec_row(cpu=128, memory=1024.0, gpu=7),
+        _spec_row(cpu=128, memory=1024.0, gpu=8),
     ]
     monkeypatch.setattr(
         api,

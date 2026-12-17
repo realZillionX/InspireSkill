@@ -14,7 +14,7 @@ from inspire.cli.utils.notebook_cli import (
 from inspire.services.utils.raw_ids import scrub_raw_ids
 from inspire.platform.web import browser_api as browser_api_module
 
-from .gpu_model import notebook_gpu_model
+from .connectivity import notebook_has_public_internet
 from .notebook_lookup import _notebook_compute_group, _resolve_notebook_target
 from .target_resolver import NotebookConnectionTarget, resolve_cached_notebook_target
 
@@ -25,46 +25,37 @@ logger = logging.getLogger(__name__)
 
 NotebookExecTransport = Literal["ssh", "jupyter"]
 
-# Machines built on these GPU models are SSH-restricted on the platform.
-SSH_RESTRICTED_GPU_MODELS: tuple[str, ...] = ("GPUB", "GPUA")
-
 _RUNNING_NOTEBOOK_STATUS = "RUNNING"
-_UNPROBED_GPU_MODEL = object()
+_UNPROBED_CONNECTIVITY = object()
 
 
-def gpu_model_supports_ssh(gpu_model: str | None) -> bool:
-    """Whether a machine reporting this GPU model can be reached over SSH/rtunnel."""
-    upper = str(gpu_model or "").upper()
-    return not any(model in upper for model in SSH_RESTRICTED_GPU_MODELS)
-
-
-def require_notebook_gpu_model(
+def require_notebook_connectivity(
     ctx: Context,
     *,
     notebook: str,
     notebook_id: str,
     compute_group: str,
     session: WebSession | None,
-    probed_gpu_model: str | None | object = _UNPROBED_GPU_MODEL,
-) -> str:
-    """Read the machine's GPU model, or exit explaining why it stayed silent.
+    probed_public_internet: bool | None | object = _UNPROBED_CONNECTIVITY,
+) -> bool:
+    """Check whether the machine has public outbound internet, or exit explaining why it stayed silent.
 
     The probe rides JupyterTerminal, which is also the restricted transport, so
     a machine that cannot answer cannot run a command either way. Rather than
     guess a transport for it, say what is actually wrong -- almost always a
     notebook that is not running -- and stop.
     """
-    gpu_model = (
-        notebook_gpu_model(
+    public_internet = (
+        notebook_has_public_internet(
             notebook_id=notebook_id,
             compute_group=compute_group,
             session=session,
         )
-        if probed_gpu_model is _UNPROBED_GPU_MODEL
-        else cast(str | None, probed_gpu_model)
+        if probed_public_internet is _UNPROBED_CONNECTIVITY
+        else cast(bool | None, probed_public_internet)
     )
-    if gpu_model is not None:
-        return gpu_model
+    if public_internet is not None:
+        return public_internet
 
     name = scrub_raw_ids(notebook)
     status = _notebook_status(notebook_id=notebook_id, session=session)
@@ -112,18 +103,18 @@ def _notebook_status(*, notebook_id: str, session: WebSession | None) -> str:
 class NotebookTransportPolicy:
     notebook: str
     notebook_id: str
-    gpu_model: str
+    public_internet: bool
     session: WebSession | None = field(default=None, repr=False, compare=False)
     account: str | None = None
     cached_target: NotebookConnectionTarget | None = field(default=None, repr=False, compare=False)
 
     @property
     def allow_ssh(self) -> bool:
-        return gpu_model_supports_ssh(self.gpu_model)
+        return self.public_internet
 
     @property
     def allow_proxy_url(self) -> bool:
-        return gpu_model_supports_ssh(self.gpu_model)
+        return self.public_internet
 
     @property
     def exec_transport(self) -> NotebookExecTransport:
@@ -133,13 +124,9 @@ class NotebookTransportPolicy:
     def block_hint(self) -> str:
         return (
             "Use `inspire notebook exec` or `inspire notebook shell`; "
-            "restricted notebooks use JupyterTerminal instead of SSH/rtunnel."
+            "restricted notebooks without public outbound internet use "
+            "JupyterTerminal instead of SSH/rtunnel."
         )
-
-
-def restricted_gpu_label(gpu_model: str) -> str:
-    model = str(gpu_model or "").strip()
-    return f"on {model} GPUs" if model else "on GPUB/GPUA GPUs"
 
 
 def emit_ssh_policy_error(ctx: Context, policy: NotebookTransportPolicy) -> int:
@@ -147,9 +134,8 @@ def emit_ssh_policy_error(ctx: Context, policy: NotebookTransportPolicy) -> int:
         ctx,
         "PolicyBlocked",
         (
-            "SSH/rtunnel access is blocked on GPUB/GPUA notebooks: "
-            f"{scrub_raw_ids(policy.notebook)} runs "
-            f"{restricted_gpu_label(policy.gpu_model)}"
+            "SSH/rtunnel access is blocked on restricted notebooks without "
+            f"public outbound internet: {scrub_raw_ids(policy.notebook)}"
         ),
         EXIT_GENERAL_ERROR,
         hint=policy.block_hint,
@@ -225,7 +211,7 @@ def preflight_notebook_transport_policy(
             session=session,
         )
         compute_group = _notebook_compute_group(detail)
-    gpu_model = notebook_gpu_model(
+    public_internet = notebook_has_public_internet(
         notebook_id=notebook_id,
         compute_group=compute_group,
         session=session,
@@ -238,7 +224,7 @@ def preflight_notebook_transport_policy(
     # transport, make the live Notebook list authoritative and replace the
     # cached identity. This is a read-only point, so retrying cannot duplicate a
     # user's remote command.
-    if not resolved_live and (gpu_model is None or not gpu_model_supports_ssh(gpu_model)):
+    if not resolved_live and (public_internet is None or not public_internet):
         cached_notebook_id = notebook_id
         cached_compute_group = compute_group
         notebook_id, _workspace_id, compute_group = _resolve(require_live=True)
@@ -248,7 +234,7 @@ def preflight_notebook_transport_policy(
                 "Notebook transport target changed during live cache validation; "
                 "using the current platform instance"
             )
-            gpu_model = notebook_gpu_model(
+            public_internet = notebook_has_public_internet(
                 notebook_id=notebook_id,
                 compute_group=compute_group,
                 session=session,
@@ -257,13 +243,13 @@ def preflight_notebook_transport_policy(
     return NotebookTransportPolicy(
         notebook=notebook,
         notebook_id=notebook_id,
-        gpu_model=require_notebook_gpu_model(
+        public_internet=require_notebook_connectivity(
             ctx,
             notebook=notebook,
             notebook_id=notebook_id,
             compute_group=compute_group,
             session=session,
-            probed_gpu_model=gpu_model,
+            probed_public_internet=public_internet,
         ),
         session=session,
         account=account or getattr(session, "account", None),

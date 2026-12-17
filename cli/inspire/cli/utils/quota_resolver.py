@@ -8,7 +8,7 @@ the workspace, filters for rows whose three numbers match exactly, and
 demands exactly one row survives. GPU type falls out of the matched row.
 
 When multiple compute groups in the same workspace expose the same
-triple (e.g. an GPUB group and an GPUA group both offering
+triple (e.g. two GPU compute groups both offering
 ``(1, 20, 200)``), scheduling callers must pass the exact compute group
 name via ``--group`` to disambiguate. Query commands may offer keyword
 filters upstream, but this resolver is used by create paths.

@@ -743,7 +743,7 @@ def test_usage_group_asks_the_platform_per_matching_group(
 
     result = CliRunner().invoke(
         cli_main,
-        ["--json", "resources", "usage", "--workspace", "Default WS", "--group", "GPUA"],
+        ["--json", "resources", "usage", "--workspace", "Default WS", "--group", "训练区"],
     )
 
     assert result.exit_code == 0, result.output
@@ -773,11 +773,11 @@ def test_usage_group_refuses_a_keyword_that_matches_nothing(
 
     result = CliRunner().invoke(
         cli_main,
-        ["resources", "usage", "--workspace", "Default WS", "--group", "GPUM"],
+        ["resources", "usage", "--workspace", "Default WS", "--group", "NONEXISTENT"],
     )
 
     assert result.exit_code != 0
-    assert "GPUM" in result.output
+    assert "NONEXISTENT" in result.output
 
 
 def test_usage_rejects_group_with_mine(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -806,7 +806,7 @@ def test_usage_keeps_platform_handles_out_of_output(
                 user="Ada",
                 project=f"Vision {raw_project_id}",
                 gpus=8,
-                nodes=("gpu-node-05",),
+                nodes=("gpu-node-04",),
             )
         ],
     )
@@ -820,7 +820,7 @@ def test_usage_keeps_platform_handles_out_of_output(
     assert raw_project_id not in result.output
     assert "<redacted>" not in result.output
     # Node names are platform topology; only the count is a public fact.
-    assert "gpu-node-05" not in result.output
+    assert "gpu-node-04" not in result.output
     assert "train" in result.output
 
 

@@ -292,7 +292,7 @@ def availability_resources(
     Examples:
         inspire resources availability --workspace 分布式训练空间
         inspire resources availability --workspace CPU资源空间 --include-cpu
-        inspire resources availability --workspace 分布式训练空间 --group GPUA
+        inspire resources availability --workspace 分布式训练空间 --group <keyword>
     """
     try:
         effective_limit = resolve_collection_limit(limit=limit, show_all=show_all)

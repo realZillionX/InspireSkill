@@ -69,7 +69,7 @@ def test_concurrent_proxy_calls_bootstrap_once(
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="demo-box",
             notebook_id="notebook-demo",
-            gpu_model="",
+            public_internet=True,
         ),
     )
 

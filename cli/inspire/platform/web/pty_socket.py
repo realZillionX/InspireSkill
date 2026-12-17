@@ -24,7 +24,7 @@ RUNNING_INSTANCE_STATUS = "instance_running"
 CTRL_RIGHT_BRACKET = b"\x1d"
 
 # Typing `exit` ends the remote shell, but the gateway keeps the websocket
-# open and sends nothing further — verified 2026-08-15 against a running GPUB
+# open and sends nothing further — verified against a running GPU
 # instance, which stayed silent for 40s with no close frame. So the shell has
 # to announce its own exit: run it as a child instead of `exec`ing it, and
 # have the surviving parent print a marker.

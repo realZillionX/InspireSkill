@@ -51,9 +51,9 @@ Break every task down into four planes before running commands:
 - Select other Workspaces (project-dedicated workspaces, specialized hardware partitions, etc.) only when explicitly requested by the user — never pick them automatically just because they appear in a listing.
 - `分布式训练空间` typically has no outbound internet access. Stage external repositories, weights, and datasets from `CPU资源空间` onto shared storage or bake dependencies into an image before launching GPU workloads (see [`references/internal-sources.md`](references/internal-sources.md)).
 
-### Restricted GPUB/GPUA Notebooks
+### Restricted Notebooks (No Public Outbound Internet)
 
-Notebooks on `GPUB` or `GPUA` GPUs execute over `JupyterTerminal` rather than SSH. `JupyterTerminal` `exec` binds remote stdin to `/dev/null` and rejects local stdin forwarding: never pass `--stdin` or `--bash-stdin`, pipe local data, or redirect local files into `inspire notebook exec` on restricted Notebooks (or before transport is known). Stage scripts and input files on `/inspire/...` first, or use `inspire notebook shell` for interactive TTY sessions. SSH-backed Notebooks support `exec --stdin` and `scp` normally (see [`references/notebook.md`](references/notebook.md)).
+Notebooks in compute groups without public outbound internet execute over `JupyterTerminal` rather than SSH. `JupyterTerminal` `exec` binds remote stdin to `/dev/null` and rejects local stdin forwarding: never pass `--stdin` or `--bash-stdin`, pipe local data, or redirect local files into `inspire notebook exec` on restricted Notebooks (or before transport is known). Stage scripts and input files on `/inspire/...` first, or use `inspire notebook shell` for interactive TTY sessions. SSH-backed Notebooks support `exec --stdin` and `scp` normally (see [`references/notebook.md`](references/notebook.md)).
 
 ## Persistent Asset Contract (`INSPIRE.md`)
 

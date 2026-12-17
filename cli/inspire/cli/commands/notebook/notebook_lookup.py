@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import logging
+import re
 import time
 from typing import Any, Callable, TypeVar
 
@@ -70,39 +71,35 @@ def _dict_value(item: dict, key: str) -> Any:
     return value if isinstance(value, dict) else {}
 
 
+_GPU_VENDOR_PREFIX_RE = re.compile(
+    r"^(?:NVIDIA|AMD|INTEL|GEFORCE|TESLA|QUADRO|RTX|GTX|INSTINCT)\s+",
+    re.IGNORECASE,
+)
+_GPU_TRAILING_SPEC_RE = re.compile(
+    r"(?:(?:\s+|-)(?:SXM\d*|PCIE|NVL|HBM\d*E?|GDDR\d*X?|\d+\s*(?:GB|G|GIB)))+$",
+    re.IGNORECASE,
+)
+
+
 def _normalize_gpu_type_for_display(value: Any) -> str:
     text = str(value or "").strip()
     if not text:
         return ""
 
-    upper = text.upper().replace("_", " ").replace("-", " ")
-    if upper == "CPU":
+    if text.upper() == "CPU":
         return ""
-    if "GPUA" in upper:
-        return "GPUA"
-    if "GPUB" in upper:
-        return "GPUB"
-    if "GPUC" in upper:
-        return "GPUC"
-    if "GPUF" in upper:
-        return "GPUF"
-    if "GPUG" in upper:
-        return "GPUG"
-    if "GPUD" in upper:
-        return "GPUD"
-    if "GPUJ" in upper:
-        return "GPUJ"
-    if "GPUL" in upper:
-        return "GPUL"
-    if "ACCEL" in upper or "ACCELX" in upper:
-        return "ACCEL-X"
 
     if "(" in text:
         text = text.split("(", maxsplit=1)[0].strip()
-    if text.upper().startswith("NVIDIA "):
-        text = text[7:].strip()
-    if text.upper().startswith("RTX "):
-        text = text[4:].strip()
+    if "_" in text and " " not in text:
+        text = text.replace("_", " ")
+    text = re.sub(r"\s+", " ", text).strip()
+    while True:
+        stripped = _GPU_VENDOR_PREFIX_RE.sub("", text).strip()
+        if stripped == text:
+            break
+        text = stripped
+    text = _GPU_TRAILING_SPEC_RE.sub("", text).strip()
     return text
 
 

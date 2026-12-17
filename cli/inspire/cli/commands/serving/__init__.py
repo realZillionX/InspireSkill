@@ -44,7 +44,7 @@ def serving() -> None:
     Examples:
         inspire model versions my-model --workspace 分布式训练空间
         inspire serving configs --workspace 分布式训练空间
-        inspire serving create --name demo --model my-model --workspace 分布式训练空间 --project <project> --group GPU组-B --quota 1,18,200 --image <image> --command "python serve.py" --port 8000 --dry-run
+        inspire serving create --name demo --model my-model --workspace 分布式训练空间 --project <project> --group <compute-group> --quota 1,18,200 --image <image> --command "python serve.py" --port 8000 --dry-run
         inspire serving list --workspace 分布式训练空间
         inspire serving status <serving-name> --workspace 分布式训练空间
         inspire serving scale <serving-name> --workspace 分布式训练空间 --replicas 3

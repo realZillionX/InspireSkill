@@ -1846,8 +1846,8 @@ def test_run_notebook_ssh_blocks_restricted_gpu_before_tunnel_setup(
     )
     monkeypatch.setattr(
         ssh_flow_module,
-        "require_notebook_gpu_model",
-        lambda *_args, **_kwargs: "GPUA",
+        "require_notebook_connectivity",
+        lambda *_args, **_kwargs: False,
     )
     monkeypatch.setattr(
         ssh_flow_module,
@@ -1887,7 +1887,7 @@ def test_run_notebook_ssh_blocks_restricted_gpu_before_tunnel_setup(
 
     assert exc.value.code == EXIT_CONFIG_ERROR
     assert captured["type"] == "PolicyBlocked"
-    assert "runs on GPUA GPUs" in captured["message"]
+    assert "without public outbound internet" in captured["message"]
     assert fake_tunnel_config.bridges == {}
 
 
@@ -2666,7 +2666,7 @@ def test_notebook_exec_cwd_uses_absolute_path(
     monkeypatch.setattr(
         remote_exec_module,
         "preflight_notebook_transport_policy",
-        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", gpu_model=""),
+        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", public_internet=True),
     )
 
     def fake_stream(**kwargs: object) -> int:
@@ -2717,7 +2717,7 @@ def test_notebook_exec_verifies_target_cache_before_use(
     monkeypatch.setattr(
         remote_exec_module,
         "preflight_notebook_transport_policy",
-        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", gpu_model=""),
+        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", public_internet=True),
     )
     monkeypatch.setattr(
         remote_exec_module,
@@ -2753,7 +2753,7 @@ def test_notebook_shell_cwd_uses_absolute_path(
     monkeypatch.setattr(
         remote_shell_module,
         "preflight_notebook_transport_policy",
-        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", gpu_model=""),
+        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", public_internet=True),
     )
 
     def fake_get_ssh_command_args(bridge_name, config, remote_command=None):  # type: ignore[no-untyped-def]
@@ -2803,7 +2803,7 @@ def test_notebook_shell_without_explicit_cwd_preserves_remote_initial_cwd(
     monkeypatch.setattr(
         remote_shell_module,
         "preflight_notebook_transport_policy",
-        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", gpu_model=""),
+        lambda *args, **kwargs: NotebookTransportPolicy(notebook="gpu-main", notebook_id="nb-test", public_internet=True),
     )
 
     def fake_get_ssh_command_args(bridge_name, config, remote_command=None):  # type: ignore[no-untyped-def]

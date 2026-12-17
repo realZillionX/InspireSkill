@@ -24,7 +24,7 @@ def _allow_install_deps_transport_policy(monkeypatch: pytest.MonkeyPatch) -> Non
         lambda *_args, **_kwargs: NotebookTransportPolicy(
             notebook="cpu-box",
             notebook_id="nb-public",
-            gpu_model="",
+            public_internet=True,
         ),
         raising=False,
     )
@@ -272,7 +272,7 @@ def test_install_deps_forwards_pick_to_live_preflight_and_cached_bridge(
         return NotebookTransportPolicy(
             notebook="cpu-box",
             notebook_id="nb-second",
-            gpu_model="",
+            public_internet=True,
         )
 
     monkeypatch.setattr(install_deps_module, "preflight_notebook_transport_policy", fake_preflight)
@@ -332,7 +332,7 @@ def test_install_deps_uses_jupyter_on_restricted_notebook(monkeypatch) -> None: 
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
             session=target_session,
         ),
     )

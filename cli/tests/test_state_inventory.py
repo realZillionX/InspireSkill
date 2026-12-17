@@ -32,7 +32,7 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
         "current",
         "notebook-targets.json",
         "notebook-targets.json.lock",
-        "notebook-gpu-models.json",
+        "notebook-network.json",
         "update-status.json",
         "bridges.json",
         ".DS_Store",

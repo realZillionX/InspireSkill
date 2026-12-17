@@ -33,7 +33,7 @@ def _allow_exec_transport_policy(monkeypatch: pytest.MonkeyPatch) -> None:
         return NotebookTransportPolicy(
             notebook="gpu-main",
             notebook_id="nb-public",
-            gpu_model="",
+            public_internet=True,
         )
 
     monkeypatch.setattr(
@@ -260,7 +260,7 @@ def test_exec_uses_jupyter_when_policy_blocks_ssh(monkeypatch, tmp_path) -> None
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
             session=target_session,
         ),
     )
@@ -298,7 +298,7 @@ def test_exec_rejects_explicit_stdin_for_jupyter_transport(monkeypatch, tmp_path
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
         ),
     )
 
@@ -338,7 +338,7 @@ def test_exec_rejects_auto_detected_stdin_for_jupyter_transport(monkeypatch, tmp
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
         ),
     )
     monkeypatch.setattr(exec_cmd_module, "_should_auto_passthrough_stdin", lambda: True)
@@ -373,7 +373,7 @@ def test_exec_json_reports_jupyter_transport(monkeypatch, tmp_path) -> None:  # 
         lambda *_a, **_k: NotebookTransportPolicy(
             notebook="gpu-box",
             notebook_id="nb-123",
-            gpu_model="GPUA",
+            public_internet=False,
         ),
     )
     monkeypatch.setattr(
@@ -432,7 +432,7 @@ def test_exec_forwards_workspace_account_and_pick_to_target_resolution(
             or NotebookTransportPolicy(
                 notebook="gpu-box",
                 notebook_id="nb-123",
-                gpu_model="",
+                public_internet=True,
             )
         ),
     )
