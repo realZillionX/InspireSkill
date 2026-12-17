@@ -71,7 +71,7 @@ SII_UBUNTU_APT_MIRROR = "http://nexus.sii.shaipower.online/repository/ubuntu"
 # mount `/inspire/hdd/global_public`. Container-side lookup therefore tries the
 # canonical kit first and falls back to any `/inspire/*/global_public` kit,
 # explicit `INSPIRE_RTUNNEL_BIN`, `/tmp/rtunnel`, `~/.local/bin/rtunnel`, and
-# `PATH`. OpenSSH is installed or corrected through the SII internal Ubuntu apt
+# `PATH`. OpenSSH is installed or corrected through the platform internal Ubuntu apt
 # mirror selected from the container's /etc/os-release codename.
 INSPIRE_BOOTSTRAP_RELPATH = "inspire-skill-bootstrap/v1"
 INSPIRE_BOOTSTRAP_ROOT = f"/inspire/hdd/global_public/{INSPIRE_BOOTSTRAP_RELPATH}"
@@ -183,7 +183,7 @@ def build_rtunnel_setup_commands(
     rtunnel is resolved via ``_build_rtunnel_lookup_shell()`` (explicit
     ``$INSPIRE_RTUNNEL_BIN``, canonical/alternate ``global_public`` kits,
     ``/tmp/rtunnel``, ``~/.local/bin/rtunnel``, or ``PATH``). OpenSSH install
-    or version correction always uses the SII internal Ubuntu apt mirror
+    or version correction always uses the platform internal Ubuntu apt mirror
     selected from the container's Ubuntu codename.
     """
     key_line = _authorized_keys_setup_command(ssh_public_key)
@@ -237,12 +237,12 @@ def build_rtunnel_setup_commands(
 
     # sshd:
     #   - Ubuntu containers are matched to their own codename at runtime.
-    #   - Missing or mismatched OpenSSH is installed/corrected from SII apt.
+    #   - Missing or mismatched OpenSSH is installed/corrected from platform internal apt.
     #   - Non-Ubuntu containers must already provide sshd.
     cmd_lines.append(
         'rm -f "$OPENSSH_INSTALL_FAILED_FILE"; '
         'if [ "$_OS_ID" = "ubuntu" ] && [ -n "$_OS_CODENAME" ]; then '
-        'echo "[inspire bootstrap] resolving Ubuntu ${_OS_CODENAME} OpenSSH via SII internal apt mirror" '
+        'echo "[inspire bootstrap] resolving Ubuntu ${_OS_CODENAME} OpenSSH via platform internal apt mirror" '
         '| tee "$OPENSSH_INSTALL_LOG"; '
         '_apt_source="/tmp/inspire-openssh-${_OS_CODENAME}.sources.list"; '
         "_apt_sourceparts=/tmp/inspire-empty-apt-sourceparts; "
@@ -266,7 +266,7 @@ def build_rtunnel_setup_commands(
         "export DEBIAN_FRONTEND=noninteractive; "
         "if ! timeout 45 apt-get $_apt_opts -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq "
         '>>"$OPENSSH_INSTALL_LOG" 2>&1; then '
-        '_fail_openssh "apt update failed; SII internal Ubuntu apt mirror is unreachable or rejected."; '
+        '_fail_openssh "apt update failed; platform internal Ubuntu apt mirror is unreachable or rejected."; '
         "else "
         "_OPENSSH_SERVER_CANDIDATE=$(apt-cache $_apt_opts policy openssh-server "
         "2>>\"$OPENSSH_INSTALL_LOG\" | awk '/Candidate:/ {print $2; exit}' || true); "
@@ -279,7 +279,7 @@ def build_rtunnel_setup_commands(
         'if [ -z "$_OPENSSH_SERVER_CANDIDATE" ] || [ "$_OPENSSH_SERVER_CANDIDATE" = "(none)" ] '
         '|| [ -z "$_OPENSSH_CLIENT_CANDIDATE" ] || [ "$_OPENSSH_CLIENT_CANDIDATE" = "(none)" ] '
         '|| [ -z "$_OPENSSH_SFTP_CANDIDATE" ] || [ "$_OPENSSH_SFTP_CANDIDATE" = "(none)" ]; then '
-        '_fail_openssh "SII internal Ubuntu apt mirror did not provide OpenSSH packages for ${_OS_CODENAME}."; '
+        '_fail_openssh "platform internal Ubuntu apt mirror did not provide OpenSSH packages for ${_OS_CODENAME}."; '
         "else "
         "_need_openssh=0; "
         "if [ ! -x /usr/sbin/sshd ]; then _need_openssh=1; fi; "
@@ -298,9 +298,9 @@ def build_rtunnel_setup_commands(
         '"openssh-server=$_OPENSSH_SERVER_CANDIDATE" "openssh-client=$_OPENSSH_CLIENT_CANDIDATE" '
         '"openssh-sftp-server=$_OPENSSH_SFTP_CANDIDATE" '
         '>>"$OPENSSH_INSTALL_LOG" 2>&1; then '
-        '_fail_openssh "apt install failed; SII internal Ubuntu apt mirror did not provide usable OpenSSH packages."; '
+        '_fail_openssh "apt install failed; platform internal Ubuntu apt mirror did not provide usable OpenSSH packages."; '
         "else "
-        'echo "[inspire bootstrap] installed OpenSSH from SII internal Ubuntu apt mirror" '
+        'echo "[inspire bootstrap] installed OpenSSH from platform internal Ubuntu apt mirror" '
         '>>"$OPENSSH_INSTALL_LOG"; '
         "fi; "
         "else "
@@ -2316,7 +2316,7 @@ def _setup_notebook_rtunnel_sync(
             if openssh_install_failed is True:
                 raise OpenSSHInternalInstallError(
                     "OpenSSH install/correction failed. "
-                    "This bootstrap path requires the SII internal Ubuntu apt mirror."
+                    "This bootstrap path requires the platform internal Ubuntu apt mirror."
                 )
             # Detect a missing rtunnel binary up front so the CLI can surface a
             # structured repair hint instead of making the user sit through a
