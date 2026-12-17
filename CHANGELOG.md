@@ -2,6 +2,13 @@
 
 各版本条目记录该版本发布时的用户可见变化；当前用法以 README 和 CLI Help 为准。
 
+## v7.3.0
+
+变更：
+- Notebook 传输通道判定改为按 Compute Group 缓存一次通用出站连通性探测（`~/.inspire/notebook-network.json`），替代原有的硬件型号匹配逻辑；支持公网出站的计算组继续使用 OpenSSH / `rtunnel`，离线受限计算组自动切换为 `JupyterTerminal`。
+- **兼容性变化：**`cache status` / `cache clear` 中的 Notebook 探测缓存类别由 `notebook-gpu` 更名为 `notebook-network`；历史遗留的 `~/.inspire/notebook-gpu-models.json` 会由 `inspire update` 自动识别为可清理的旧状态文件。
+- 统一脱敏文档、CLI Help 示例与测试夹具中的计算组、节点与硬件示例名称。
+
 ## v7.2.4
 
 修复：

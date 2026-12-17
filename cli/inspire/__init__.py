@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 
-__version__ = "7.2.4"
+__version__ = "7.3.0"
 
 
 def __getattr__(name: str):
