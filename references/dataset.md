@@ -4,7 +4,7 @@ Use this guide when searching the Dataset Hub, checking dataset permissions and 
 
 ## 1. Two-Stage Workflow
 
-The Dataset Hub  is a separate service that shares CAS single sign-on (SSO) with the compute platform. The Dataset Hub manages the dataset catalog, versions, and access approvals, while the compute platform mounts validated dataset versions into containers at workload creation time.
+The Dataset Hub is a separate service that shares CAS single sign-on (SSO) with the compute platform. The Dataset Hub manages the dataset catalog, versions, and access approvals, while the compute platform mounts validated dataset versions into containers at workload creation time.
 
 Always follow this order:
 1. Query `inspire dataset` to confirm that the dataset and version exist and your account has access.

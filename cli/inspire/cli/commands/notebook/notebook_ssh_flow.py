@@ -891,11 +891,11 @@ def run_notebook_ssh(
         _handle_error(
             ctx,
             "SetupError",
-            "SSH bootstrap 失败：OpenSSH 需要通过 平台内部 Ubuntu apt 源安装或校正。",
+            "SSH bootstrap 失败：OpenSSH 需要通过平台内部 Ubuntu apt 源安装或校正。",
             EXIT_API_ERROR,
             hint=(
                 "SSH bootstrap 会在 notebook 容器内读取 `/etc/os-release` 的 Ubuntu "
-                "`VERSION_CODENAME`，再临时使用对应 suite 的 平台内部 Ubuntu apt 源安装"
+                "`VERSION_CODENAME`，再临时使用对应 suite 的平台内部 Ubuntu apt 源安装"
                 "或校正 OpenSSH。请确认 notebook 能访问 "
                 f"`{browser_api_module.SII_UBUNTU_APT_MIRROR}` 后重新执行 "
                 "`inspire notebook connection refresh <name> --workspace <workspace>`；"
